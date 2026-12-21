@@ -93,19 +93,21 @@ export class Board{
       }
       if(!mini)crystal(c,x,y,bw,bh,edit)
       c.save();c.beginPath();c.roundRect(x-bw*.48,y-bh*.48,bw*.96,bh*.96,u*.09);c.clip()
-      if(!r.seen&&!owner){
+      const side=active&&g.location?.y===r.y&&Math.abs(g.location.x-r.x)===1
+      const hidden=!edit&&!owner&&(!r.seen||zoom&&active&&!mini&&g.location?.id!==i||side&&g.drop!==i)
+      if(hidden){
         box(c,x-bw/2,y-bh/2,bw,bh,0,'#cad4e2',null)
         if(!mini){
           box(c,x-bw*.41,y-bh*.4,bw*.82,bh*.8,u*.08,'#e1e9f4','#f8fbff',Math.max(1,u*.018))
           label(c,'?',x,y,u*.43,'#8595ac',null)
-        }
+        }else label(c,'?',x,y,u*.68,'#667d99',null)
       }else if(!mini)backdrop(c,x,y,bw,bh,r.decor)
       else box(c,x-bw/2,y-bh/2,bw,bh,0,g.drop===i?'#ffde62':'#ffffff',null)
       c.restore()
-      if(!r.seen&&!owner)continue
-      const small=mini||edit||owner||z<.3
+      if(hidden)continue
+      const small=mini||edit||owner||!zoom||z<.3
       if(small){
-        const occupied=!!r.guard&&(edit||g.dogs.some(d=>Math.round(d.x)===r.x&&Math.round(d.y)===r.y))
+        const occupied=edit&&r.guard
         if(r.kind!=='clear'){
           const n=iconId(r.kind),size=u*(occupied?.59:mini?.8:.7)
           let xx=x+(occupied?.16*u:0),yy=y-(occupied?.125*u:.06*u)
@@ -134,13 +136,11 @@ export class Board{
         this.targets.push({x,y,w:Math.max(26,sx*.58),h:sy,id:d.id,kind:'door'})
       if(!mini&&a?.foyer===d.id&&z>.7)label(c,String(g.rows-d.y),x,y-u*.24,u*.18,INK,null)
     }
-    for(let d of g.dogs){
-      const r=g.rooms[idx(Math.round(d.x),Math.round(d.y))]
-      if(!owner&&!r?.seen)continue
-      if(z<.3||mini||owner){
-        const dx=clamp(d.x-Math.round(d.x),-.24,.24)
-        dog(c,this.A,X(Math.round(d.x)+dx),Y(d.y)+u*.405,u*(mini?.7:.55),d.dir,d.mode!=='hunt',d.gray)
-      }else this.guard(c,d,X(d.x),Y(d.y)+bh*.395,u,z)
+    // The minimap and tactical views never show patrols, even in visited rooms.
+    // 守卫仅在当前房间近景出现。
+    if(!owner&&!mini&&zoom&&active&&z>=.3&&g.location?.seen){
+      for(const d of g.dogs)if(Math.round(d.x)===g.location.x&&Math.round(d.y)===g.location.y)
+        this.guard(c,d,X(d.x),Y(d.y)+bh*.395,u,z)
     }
     if(active){
       const x=X(a.px),y=Y(a.py)+bh*.42
@@ -151,10 +151,6 @@ export class Board{
           box(c,x-w/2,Y(a.py)-bh*.51,w,bh*1.02,u*.12,'#ffffff1a',owner?'#e87571':'#577da6',Math.max(u*.055,2))
         }
         this.player(c,g,x,y,u,z)
-        if(z<.3&&g.ambushUntil){
-          const t=clamp(1-(g.ambushUntil-g.time)/.72,0,1)
-          dog(c,this.A,x+u*.26*(1-t),y-u*.38*Math.sin(t*Math.PI),u*(.33+t*.4),-1,false,true)
-        }
       }
     }
     this.overlays(g,c,w,h,t,u,z,mini,owner)
@@ -241,7 +237,7 @@ export class Board{
         }
       }
       if(r.seen)this.contents(c,g,r,x,y,W,H,H,1)
-      for(const d of g.dogs)if(Math.round(d.x)===r.x&&Math.round(d.y)===r.y)
+      for(const d of g.dogs)if(here?.id===r.id&&Math.round(d.x)===r.x&&Math.round(d.y)===r.y)
         this.guard(c,d,X(d.x),Y(d.y)+H*.395,H,1)
     }
     if(g.state!=='lost')this.player(c,g,px,py,H,1)

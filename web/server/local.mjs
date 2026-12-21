@@ -11,7 +11,7 @@ createServer(async(req,res)=>{
     if(url.pathname==='/api'){
       let body=''
       for await(const buf of req){body+=buf;if(body.length>10000)throw Error('size')}
-      const r=await api(new Request(url,{method:req.method,headers:req.headers,body:req.method==='POST'?body:undefined}),{DB,TESSER_TEST_CODE:process.env.TESSER_TEST_CODE})
+      const r=await api(new Request(url,{method:req.method,headers:req.headers,body:req.method==='POST'?body:undefined}),{DB,BALANCE_KEY:process.env.BALANCE_KEY,TESSER_TEST_CODE:process.env.TESSER_TEST_CODE})
       res.writeHead(r.status,Object.fromEntries(r.headers));res.end(await r.text());return
     }
     const f=url.pathname==='/'?'index.html':url.pathname.slice(1)

@@ -4,7 +4,7 @@ import {sky,artScene,canvas2d,tesser} from './architecture.mjs'
 import {Board,buildGame} from './view.mjs'
 import {languages,descriptions,guide,icon} from './guide.mjs'
 import {Heist} from './engine.mjs'
-import {newPlayer,inventory,validate,place,cost,clean,clamp,iconId,isTrap,ORDER,POWER,PRICE,directions,directionNames,raidView,relocate,defaultKeys,keyOptions,bindKey} from './rules.mjs'
+import {newPlayer,inventory,validate,place,cost,clean,clamp,iconId,isTrap,ORDER,DEFAULT,PRICE,directions,directionNames,raidView,relocate,defaultKeys,keyOptions,bindKey} from './rules.mjs'
 const $=s=>document.getElementById(s)
 const get=(k,d)=>{try{return localStorage.getItem('manor.'+k)??d}catch{return d}}
 const put=(k,v)=>{try{localStorage.setItem('manor.'+k,v)}catch{}}
@@ -75,6 +75,29 @@ let key=get('player','')
 if(guest){try{key=sessionStorage.getItem('guest')||makeId();sessionStorage.setItem('guest',key)}catch{key=makeId()}}
 else if(!key){key=makeId();put('player',key)}
 const page=$('page'),dialog=$('dialog')
+let tuning=DEFAULT,version=-1
+function applyTuning(state){
+  if(!state||state.version<=version)return
+  version=state.version;tuning=state.values
+  if(game)game.config=tuning
+  if(['purchase','detail','help'].includes(modal))close()
+  if(view==='shop'){
+    const pos=document.querySelector('.cards')?.scrollTop||0
+    storePage();document.querySelector('.cards').scrollTop=pos
+  }
+  if(view==='edit'&&draft&&!carry)refreshEditor()
+  if(view==='wait'&&race)waiting()
+}
+async function pollTuning(){
+  try{
+    if(!document.hidden&&!['wait','race'].includes(view)){
+      const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"op":"balance"}',signal:AbortSignal.timeout(5000)})
+      if(res.ok)applyTuning(await res.json())
+    }
+  }catch{}finally{setTimeout(pollTuning,2400)}
+}
+const description=k=>k==='bugs'?tr('Silent bites every '+tuning.bugInterval+' s.','每 '+tuning.bugInterval+' 秒叮咬一次，无声。'):
+  k==='bell'?descriptions[k][L].replace('10',tuning.bellTaps):descriptions[k][L]
 let A,p=newPlayer(),loaded=false,race=null,game=null,view='home',modal='',connected=false,noticeTimer,elapsed=0
 let safeCastle,choiceInFlight=null,board,other,small,activeTool='real',draft,history=[],shopTab=0,zoom=false,dirty=false,practice=false
 let serverDelta=0,nextSync=0,pending=0,queue=Promise.resolve(),retry=0,lastClock=0,roomWinner,now=0,resultTime=0
@@ -158,7 +181,7 @@ function back(){
 function pause(){
   openDialog('pause','<h2>'+t('paused')+'</h2>'+btn('close',t('resume'),'purple wide')+btn(practice?'test':'solo',tr('Restart','重新开始'),'wide')+btn('finishSolo',practice?t('manor'):t('home'),'wide'))
 }
-function help(){openDialog('help','<h2>'+t('help')+'</h2>'+'<div class="instructions">'+guide(L,t,p.keys.map(keyLabel))+'</div>'+btn('close',t('ready'),'wide yellow'))}
+function help(){openDialog('help','<h2>'+t('help')+'</h2>'+'<div class="instructions">'+guide(L,t,p.keys.map(keyLabel),tuning)+'</div>'+btn('close',t('ready'),'wide yellow'))}
 
 let preferences
 const keyLabel=k=>k.startsWith('Key')?k.slice(3):({Space:tr('Space','空格'),Enter:tr('Enter','回车'),ShiftLeft:tr('L Shift','左 Shift'),ShiftRight:tr('R Shift','右 Shift'),Period:'.',Comma:','}[k]||k)
@@ -207,15 +230,15 @@ function itemInfo(k){
   const lv=p.levels[k]||1,n=p.stock[k],free=n-inventory(draft)[k]
   const info={
     room:tr('Add a room to any open tile above the first three floors. Gaps get ladders. Drag a room to a new open tile to move everything inside it.','在前三层上方的任意空格扩建。悬空处自动接梯子。把扩建房拖到空格，房内物品一起移动。'),
-    guard:tr('A sleeping guard cannot catch you. It wakes in 1 second, then moves up, down, left or right toward the last sound it heard. Jump from floor 1 to floor 2 and a guard in your starting room follows you to floor 2. A guard can share a trap room.','睡着的守卫不会抓人。听到声音后用 1 秒醒来，沿上下左右四个方向追查最近听到的声音。你从一楼跳到二楼，起跳房间的守卫也会跟到二楼搜索。守卫可与一个陷阱同房。'),
+    guard:tr('A sleeping guard cannot catch you. It wakes in '+tuning.wake+' s, then moves up, down, left or right toward the last sound it heard. Jump from floor 1 to floor 2 and a guard in your starting room follows you to floor 2. A guard can share a trap room.','睡着的守卫不会抓人。听到声音后用 '+tuning.wake+' 秒醒来，沿上下左右四个方向追查最近听到的声音。你从一楼跳到二楼，起跳房间的守卫也会跟到二楼搜索。守卫可与一个陷阱同房。'),
     real:tr('Hide the treasure alone in a middle column with two routes. When opened, up to two doors lock. Escape through green. Recover dropped treasure in the glowing room.','真箱独占中间三列里的房间，至少保留两条通路。开箱后最多锁两扇门，从绿门逃出。宝箱丢失时回发光房间找回。'),
     fake:tr('Opening a decoy catches one agent and uses up that decoy. When the real chest opens, all unused decoys together release at most one gray guard for a single capture.','先开假箱会被伏击一次，随后假箱失效。真箱开启时，剩余假箱合计最多放出一只只能抓人一次的灰狗。')
   }
-  const value=POWER[k]?.[lv-1]
+  const value=tuning[k+'Power'+lv]
   const scope=['tv','boards'].includes(k)
-  const detail=isTrap(k)?'<div class="itemFacts"><span>Lv.'+lv+'</span><span>'+(scope?tr('Sound range','传声范围'):tr('Energy','能量'))+' '+(scope?value+tr(' rooms',' 间'):'−'+value+(k==='bugs'?' / 0.5s':''))+'</span></div>':''
-  let text=info[k]||descriptions[k][L]
-  if(isTrap(k)&&k!=='bell')text+=' '+tr('The first hit stuns for 2.5 s. Repeat hits in the same chain do not extend the stun.','首次触发眩晕 2.5 秒。同一串内再次触发不会延长控制。')
+  const detail=isTrap(k)?'<div class="itemFacts"><span>Lv.'+lv+'</span><span>'+(scope?tr('Sound range','传声范围'):tr('Energy','能量'))+' '+(scope?value+tr(' rooms',' 间'):'−'+value+(k==='bugs'?' / '+tuning.bugInterval+'s':''))+'</span></div>':''
+  let text=info[k]||description(k)
+  if(isTrap(k)&&k!=='bell')text+=' '+tr('The first hit stuns for '+tuning.stun+' s. Repeat hits in the same chain do not extend the stun.','首次触发眩晕 '+tuning.stun+' 秒。同一串内再次触发不会延长控制。')
   openDialog('detail','<div class="purchaseArt">'+piece(k)+'</div><h2>'+title(k)+'</h2>'+detail+'<p>'+text+'</p><div class="itemStock">'+tr('Available','可用')+' '+free+'　·　'+t('stock')+' '+n+'</div>'+btn('close',tr('Got it','知道了'),'purple wide'))
 }
 
@@ -225,22 +248,22 @@ function storePage(){
 }
 function stats(k,lv){
   if(!isTrap(k))return {
-    room:tr('Build upward, one room at a time. The next price rises by 25%.','逐间向上建造。每买一间，下一间价格提高 25%。'),
+    room:tr('Build upward, one room at a time. The next price rises by '+tuning.roomGrowth+'%.','逐间向上建造。每买一间，下一间价格提高 '+tuning.roomGrowth+'%。'),
     guard:tr('Wakes to sound. Can share a room with traps.','听到声音才醒来。可与陷阱共用房间。'),
     fake:tr('Ambushes one agent. Two decoys release at most one gray guard.','伏击一名角色。开真箱时最多放出一只灰狗。')
   }[k]
-  let value=POWER[k][lv-1],unit=['boards','tv'].includes(k)?tr(' rooms',' 间'):tr(' damage',' 伤害')
-  return '<strong>'+value+unit+'</strong> · '+descriptions[k][L]
+  let value=tuning[k+'Power'+lv],unit=['boards','tv'].includes(k)?tr(' rooms',' 间'):tr(' damage',' 伤害')
+  return '<strong>'+value+unit+'</strong> · '+description(k)
 }
 function card(k){
   const lv=p.levels[k]||1,own=p.stock[k]
-  const price=cost(p,k),up=cost(p,k,true)
+  const price=cost(p,k,false,tuning),up=cost(p,k,true,tuning)
   return '<article class="card"><div class="itemHeader">'+piece(k)+'<div><h3>'+title(k)+'</h3><small>'+t('stock')+' '+own+(isTrap(k)?' · Lv.'+lv:' / '+({room:30,guard:4,fake:2}[k]))+'</small></div></div><p>'+stats(k,lv)+'</p><div class="sale">'+
     btn('buy:'+k,price==null||isTrap(k)&&own===16?t('max'):t('buy')+' '+token+money(price),'yellow',price==null||isTrap(k)&&own===16?'disabled':'')+
     (isTrap(k)?btn('upgrade:'+k,lv===3?t('max'):t('upgrade')+' '+token+money(up),'',lv===3?'disabled':''):'')+'</div></article>'
 }
 function askBuy(k,up,slot=''){
-  const price=cost(p,k,up)
+  const price=cost(p,k,up,tuning)
   if(up&&!p.stock[k])return toast(t('ownFirst'))
   if(p.coins<price)return toast(t('poor')+' · '+money(price-p.coins)+' '+tr('more','差额'))
   openDialog('purchase','<div class="purchaseArt">'+piece(k)+'</div><h2>'+title(k)+(up?' · Lv.'+(p.levels[k]+1):'')+'</h2><p>'+stats(k,(p.levels[k]||1)+Number(up))+'</p>'+btn('pay:'+k+':'+Number(up)+':'+slot,t(up?'upgrade':'buy')+' '+token+price,'yellow wide'))
@@ -266,7 +289,7 @@ function refreshEditor(){
   document.querySelector('.toolbox').scrollTop=pos
   const free=p.stock.room-count.room
   const text={
-    room:free?tr('Tap a free tile to build. A gap creates a ladder.','点空格建房。悬空处自动接梯子。'):tr('Tap a free tile to buy a room for ','点空格买房，价格 ')+(cost(p,'room')??'—')+' Tesser',
+    room:free?tr('Tap a free tile to build. A gap creates a ladder.','点空格建房。悬空处自动接梯子。'):tr('Tap a free tile to buy a room for ','点空格买房，价格 ')+(cost(p,'room',false,tuning)??'—')+' Tesser',
     erase:tr('Remove a guard, one trap, chest or empty extra room. It returns to inventory.','依次收回守卫、单个陷阱、宝箱或空置的扩建房。'),
     guard:tr('Tap a room to add or remove its guard.','点击房间放置或收回守卫。'),
     real:tr('Tap to place treasure. Drag items between rooms or move extra rooms to open tiles.','点击放置真箱。拖动道具换房，拖到上方空格可搬迁扩建房。'),
@@ -417,7 +440,7 @@ function commitEdit(prev){
 function startSolo(test){
   if(test){let error=validate(draft,p.stock);if(error)return toast(t(error))}
   practice=test
-  game=test?new Heist(draft,p.levels):new Heist()
+  game=test?new Heist(draft,p.levels,undefined,tuning):new Heist(null,{},undefined,tuning)
   game.pvp=false
   zoom=true
   go('solo')
@@ -431,7 +454,7 @@ function waiting(){
   if(!race)return
   const label=race.joined?race.otherReady?t('readyUp'):t('waiting2'):t('waiting')
   page.innerHTML='<div class="center"><div class="panel lobby"><h3>'+t('code')+'</h3><div class="codeRow"><strong>'+race.code+'</strong>'+circle('copy','copy',t('copy'))+'</div><div class="seats">'+[0,1].map(i=>'<div class="'+(i===1&&!race.joined?'vacant':'')+'">'+hero(i?1:0)+'<b>'+(escaped(i?race.rivalName||'':p.name)||t(i?'opponent':'me'))+'</b><small>'+(!i?race.ready?t('readyUp'):t('waiting2'):label)+'</small></div>').join('')+'</div>'+
-    btn('ready',svg('check')+t(race.ready?'unready':'readyUp'),race.ready?'wide':'purple wide')+'<p>'+tr('The 5-second countdown starts when both players are ready.','双方都准备后，开始 5 秒倒计时。')+'</p></div></div>'
+    btn('ready',svg('check')+t(race.ready?'unready':'readyUp'),race.ready?'wide':'purple wide')+'<p>'+tr('The '+tuning.countdown+'-second countdown starts when both players are ready.','双方都准备后，开始 '+tuning.countdown+' 秒倒计时。')+'</p></div></div>'
 }
 function playPage(){
   const multi=view==='race'
@@ -440,7 +463,7 @@ function playPage(){
   page.innerHTML='<div class="boards">'+(multi?half('left',true):'')+half('right',false)+'</div><div id="hud"><div id="hint"></div><div id="controls"></div></div><div id="countdown" hidden></div>'
   board=new Board($('right'),A)
   other=multi?new Board($('left'),A):null
-  safeCastle=multi?new Heist(p.map,p.levels,1):null
+  safeCastle=multi?new Heist(p.map,p.levels,1,tuning):null
   small=new Board($('mini'),A)
   if(multi&&!race?.attack)countdown()
 }
@@ -449,7 +472,7 @@ function countdown(){
   if(!count)return
   const n=Math.ceil((race.start-Date.now()-serverDelta)/1000)
   count.hidden=!!race.attack
-  if(!count.hidden)write(count,'<span>'+tr('Get ready','准备出发')+'</span><b>'+(n>0?Math.min(n,5):t('go'))+'</b>')
+  if(!count.hidden)write(count,'<span>'+tr('Get ready','准备出发')+'</span><b>'+(n>0?n:t('go'))+'</b>')
 }
 function choice(g){
   return faces.map((f,i)=>btn('agent:'+i,hero(i)+'<b>'+t(f)+'</b>','face face'+i+(g.chosen===i?' chosen':''),g.life[i]?'':'disabled')).join('')
@@ -470,7 +493,7 @@ function hint(g){
   if(a.bag)return t('out')
   if(g.drop!=null)return t('recover')
   if(!a.move&&g.at?.kind==='boards')return t('creak')
-  if(!a.move&&g.at?.kind==='bugs')return t('bugs')+' · −'+(a.bugDmg??POWER.bugs[g.at.level-1])+' / 0.5 s'
+  if(!a.move&&g.at?.kind==='bugs')return t('bugs')+' · −'+(a.bugDmg??tuning['bugsPower'+g.at.level])+' / '+tuning.bugInterval+' s'
   return t(window.innerWidth>800?'move':'moveMobile')
 }
 function actions(g){
@@ -486,7 +509,7 @@ function hudPart(id,g,owner){
   write($(id+'hp'),'<span class="lives '+(g.lives===1?'low':'')+'">'+Array.from({length:3},(_,i)=>'<i class="life '+(g.life[i]?'':'off')+'">'+icon(14)+'</i>').join('')+'</span><span class="hp"><i style="width:'+m*100+'%;background:'+(m>.33?'#81e5bf':'#ffa49b')+'"></i><b>'+g.energy+' / '+g.max+'</b></span>')
   const goal=g.state==='lost'?t(g.reason==='energy'?'energy':'noCrew'):owner?(g.agent?.bag?tr('Treasure taken','宝箱被拿走'):tr('On defense','自动防守')):g.agent?.bag?t('escape'):g.drop!=null?t('retrieve'):t('steal')
   let status='<span>'+icon(owner?1:g.agent?.bag?3:2)+goal+'</span>'
-  if(view==='race')status+=owner?'<span>'+tr('Caught','抓捕')+' × '+g.captures+'</span>':'<span>'+token+g.loot+' / 120</span>'
+  if(view==='race')status+=owner?'<span>'+tr('Caught','抓捕')+' × '+g.captures+'</span>':'<span>'+token+g.loot+' / '+tuning.lootCap+'</span>'
   if(!owner&&view==='solo'&&g.state==='play'&&!zoom)status+=circle('zoom','zoom',t('focus'))
   write($(id+'foot'),status)
 }
@@ -518,6 +541,8 @@ function resultPage(){
 }
 
 function receive(response,op,rtt,arg){
+  applyTuning(response.tuning)
+  if(response.error==='priceChanged')return toast(tr('Prices changed. Check the new price.','价格已更新，请重新确认。'))
   if(response.error){
     if(['stale','inRace','profile'].includes(response.error))connected=false
     if(dialog.open&&dialog.querySelector('.formError'))dialog.querySelector('.formError').textContent=t(response.error)
@@ -586,7 +611,7 @@ function receive(response,op,rtt,arg){
   }
 }
 function transmit(op,arg){
-  const packet={key,op,arg,cmd:['profile','sync'].includes(op)?undefined:makeId(),code:['leave','ready','sync','action'].includes(op)?race?.code:undefined}
+  const packet={key,op,arg,version,cmd:['profile','sync'].includes(op)?undefined:makeId(),code:['leave','ready','sync','action'].includes(op)?race?.code:undefined}
   if(['settings','feedback','create','join','buy','save','ready','leave'].includes(op)&&$('app').classList.contains('working'))return
   const lock=!['sync','action','profile'].includes(op)
   if(lock)$('app').classList.add('working')
@@ -632,7 +657,7 @@ function interpolate(g,dt){
 function drawGame(){
   if(view==='race'){
     countdown()
-    const left=Math.max(0,Math.min(150,Math.ceil((race.deadline-Date.now()-serverDelta)/1000)))
+    const left=Math.max(0,Math.min((race.deadline-race.start)/1000,Math.ceil((race.deadline-Date.now()-serverDelta)/1000)))
     write($('timer'),String(Math.floor(left/60))+':'+String(left%60).padStart(2,'0'))
     if(!race.attack)return
     const dt=clamp((performance.now()-race.received)/1000,0,.39)
@@ -801,6 +826,7 @@ document.addEventListener('visibilitychange',()=>{
 async function boot(){
   A=await assets()
   resize()
+  setTimeout(pollTuning,2000)
   if(query.has('room'))view='lobby'
   render()
   transmit('profile')

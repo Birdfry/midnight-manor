@@ -1,6 +1,6 @@
-// Six gold solids share the same mesh. A smooth interpolation moves each
+// Six iridescent solids share the same mesh. A smooth interpolation moves each
 // vertex to its counterpart before the next solid turns into view.
-// 六种金色几何体共用顶点与面，连续变形。所有小图标共享一帧。
+// 六种流彩几何体共用顶点与面，连续变形。所有小图标共享一帧。
 import {tau,paint,line,star} from './art.mjs'
 const N=60,R=8
 const polygon=(n,u,star=false)=>{
@@ -30,9 +30,10 @@ function vertex(form,u,v){
 const meshes=forms.map((_,n)=>Array.from({length:R+1},(_,j)=>Array.from({length:N},(_,i)=>vertex(n,i/N,j/R))))
 const widths=[4,6,4,10,6,4]
 export function goldShape(c,x,y,size,time){
-  const k=time/3.35,idx=Math.floor(k)%forms.length,next=(idx+1)%forms.length
-  let a=Math.min(1,Math.max(0,(k%1-.5)*2))
-  a=a*a*(3-2*a)
+  const k=time/2.4,idx=Math.floor(k)%forms.length,next=(idx+1)%forms.length
+  const phase=k%1
+  const a=.45*phase+.55*phase*phase*(3-2*phase)
+  const hue=191+time*39
   const yaw=.58+.32*Math.sin(time*.91)+.19*Math.sin(.22*time),tilt=.34+.13*Math.cos(time*.72)
   const orient=1-((idx===3?1-a:0)+(next===3?a:0))*.76
   const cs=Math.cos(yaw*orient),sn=Math.sin(yaw*orient),ct=Math.cos(tilt*orient),st=Math.sin(tilt*orient)
@@ -63,7 +64,9 @@ export function goldShape(c,x,y,size,time){
     }
     if(nz<=0)return
     const light=(.48*nx-.78*ny+.42*nz)/len
-    faces.push({p,z:z/p.length,ink:'hsl('+(39+6*light)+' 97% '+(67+15*light)+'%)'})
+    const band=p.reduce((s,[x,y])=>s+x*1.55+y*1.15,0)/p.length
+    const tint=hue+band+light*38+19*Math.sin(time*2+band/25)
+    faces.push({p,z:z/p.length,ink:'hsl('+tint+' 80% '+(73+14*light)+'%)'})
   }
   for(let j=0;j<R;j++)for(let i=0;i<N;i++){
     const l=j*N+i,r=j*N+(i+1)%N
@@ -79,8 +82,8 @@ export function goldShape(c,x,y,size,time){
   }
   c.lineCap=c.lineJoin='round'
   const edges=edge.values()
-  for(const {p,q,outline} of edges)if(outline)line(c,p[0],p[1],q[0],q[1],'#a66928',4.7)
-  const draw=(p,q)=>line(c,p[0],p[1],q[0],q[1],'#a76122',2.6)
+  for(const {p,q,outline} of edges)if(outline)line(c,p[0],p[1],q[0],q[1],'hsl('+(hue+44)+' 40% 42%)',4.2)
+  const draw=(p,q)=>line(c,p[0],p[1],q[0],q[1],'hsl('+(hue+61+p[1])+' 54% 54%)',2.3)
   const n=a<.5?idx:next
   for(let i=0;i<N;i++){
     for(const j of n===1?[2,4,6]:n===2?[4]:[0,R]){
@@ -94,10 +97,10 @@ export function goldShape(c,x,y,size,time){
   }
   if(n===0||n===4){
     c.save();c.scale(.49,.49)
-    for(const {p,q,outline} of edge.values())if(outline)line(c,p[0],p[1],q[0],q[1],'#fff8bf',5)
+    for(const {p,q,outline} of edge.values())if(outline)line(c,p[0],p[1],q[0],q[1],'#fffaff',5)
     c.restore()
   }
-  star(c,-11,-10,11+2*Math.sin(time*3),'#fffce2')
+  star(c,-11,-10,11+2*Math.sin(time*3),'#ffffff')
   c.restore()
 }
 let sprite,frame=-1

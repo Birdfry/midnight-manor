@@ -15,3 +15,8 @@ export const feedback=sqliteTable('feedback',{
   message:text('message').notNull(),
   created:integer('created').notNull()
 })
+export const tuning=sqliteTable('tuning',{
+  id:integer('id').primaryKey(),
+  data:text('data').notNull(),
+  version:integer('version').notNull()
+})

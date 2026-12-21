@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Midnight Manor · 数值管理 / Live balance</title>
+<link rel="stylesheet" href="/balance.css">
+<main>
+<header><a href="/" target="_blank" rel="noopener"><canvas width="128" height="128" id="coin"></canvas>Midnight Manor ↗</a><span id="version">Live balance</span></header>
+<h1>游戏数值管理</h1>
+<section>
+<div id="intro"><p>电脑用 Chrome 或 Edge 连接 Excel，保持本页打开。修改 D 列并保存，页面会自动读取。手机可用 C5 的私人管理码直接编辑。</p>
+<p class="sub">Link Excel and save column D, or use the private code in C5 to edit here. Changes apply to all players.</p></div>
+<div class="row">
+<button class="primary" id="link">连接 Excel · Link</button>
+<button id="upload">单次导入 · Import</button><input id="file" type="file" accept=".xlsx" hidden>
+<button id="stop" hidden>停止连接 · Stop</button>
+<button id="lock" hidden>锁定 · Lock</button>
+</div>
+<form id="login" class="row"><input id="code" type="password" autocomplete="off" placeholder="私人管理码 · C5" required maxlength="128"><button>解锁编辑 · Unlock</button></form>
+<div id="status" role="status">只读 · Read only</div>
+</section>
+<p id="note">数值对所有玩家生效。能量上限与计时在下一局更新，初始 T 币只影响新账号。网页修改不会回写本地 Excel。</p>
+<div class="bar"><input type="search" id="filter" placeholder="搜索名称或 ID · Search"><select id="group" aria-label="类别"><option value="">全部 / All</option></select></div>
+<div class="sheet">
+<table><thead><tr><th>参数 / Setting</th><th>数值 / Value</th><th>范围 / Range</th><th>默认 / Default</th></tr></thead><tbody id="grid"></tbody></table>
+</div>
+</main>
+<script type="module" src="/balance.mjs"></script>
+</html>

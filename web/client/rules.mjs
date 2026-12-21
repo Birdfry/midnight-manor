@@ -14,8 +14,10 @@ export const blank=()=>({kind:'clear',guard:false,n:0})
 export const isTrap=k=>ORDER.includes(k)
 export const isChest=k=>k==='real'||k==='fake'
 export const iconId=k=>isChest(k)||k==='chest'?2:k==='guard'?1:ORDER.indexOf(k)+4
-export const priceRoom=n=>n>=30?null:Math.round(70*Math.pow(1.25,n-15))
-export const energyFor=n=>300+30*(n-15)
+export const priceRoom=n=>roomCost(n,DEFAULT)
+const roomCost=(n,c)=>n>=30?null:Math.round(c.roomPrice*Math.pow(1+c.roomGrowth/100,n-15))
+export const energyFor=n=>initialEnergy(n,DEFAULT)
+export const initialEnergy=(n,c)=>c.baseEnergy+c.roomEnergy*(n-15)
 export const damageAt=(base,stage)=>base===0?0:Math.max(1,Math.round(base*(6-Math.min(stage,5))/5))
 export const roomCount=map=>map.filter(Boolean).length
 export const directions=[[-1,0],[0,-1],[0,1],[1,0]]
@@ -30,7 +32,7 @@ export function inventory(map){
   }
   return count
 }
-export function newPlayer(random=Math.random){
+export function newPlayer(random=Math.random,c=DEFAULT){
   let map=Array.from({length:30},(_,i)=>i<15?null:blank())
   // Each new profile gets the same starter items in a different arrangement.
   const choices=[16,17,18,21,22,23,26,27,28]
@@ -39,18 +41,18 @@ export function newPlayer(random=Math.random){
     Object.assign(map[take()],{kind,n:+isTrap(kind)})
   map[take()].guard=true
   Object.assign(map[[15,19,20,24,25,29][Math.floor(random()*6)]],{kind:'peel',n:1})
-  return initializeProfile({map,stock:inventory(map),coins:200,levels:Object.fromEntries(ORDER.map(k=>[k,1])),active:null,played:0,wins:0})
+  return initializeProfile({map,stock:inventory(map),coins:c.starter,levels:Object.fromEntries(ORDER.map(k=>[k,1])),active:null,played:0,wins:0})
 }
-export function cost(p,k,upgrade=false){
-  if(k==='room')return priceRoom(p.stock.room)
-  if(k==='guard')return [0,450,1050,2100][p.stock.guard]??null
-  if(k==='fake')return p.stock.fake===1?850:null
+export function cost(p,k,upgrade=false,c=DEFAULT){
+  if(k==='room')return roomCost(p.stock.room,c)
+  if(k==='guard')return [0,c.guard2,c.guard3,c.guard4][p.stock.guard]??null
+  if(k==='fake')return p.stock.fake===1?c.fakePrice:null
   if(!isTrap(k))return null
-  return PRICE[k][upgrade?p.levels[k]:0]??null
+  return c[k+'Price'+(upgrade?p.levels[k]+1:1)]??null
 }
-export function buy(p,k,upgrade){
+export function buy(p,k,upgrade,c=DEFAULT){
   if(upgrade&&!isTrap(k))return 'limit'
-  const n=cost(p,k,upgrade)
+  const n=cost(p,k,upgrade,c)
   if(n==null||(!upgrade&&isTrap(k)&&p.stock[k]>=16))return 'limit'
   if(p.coins<n)return 'poor'
   if(upgrade&&p.stock[k]===0)return 'ownFirst'
@@ -200,4 +202,53 @@ export function relocate(map,from,to,part){
   const old={kind:a.kind,n:a.n}
   a.kind=b.kind;a.n=b.n;Object.assign(b,old)
   return ''
+}
+
+// One schema for the workbook, live editor, engine and shop.
+// 共用参数表，数值范围由服务器再次校验。
+export const specs=[]
+function setting(group,id,label,initial,unit,min,max,integer=true){
+  specs.push({group,id,label,initial,unit,min,max,integer})
+}
+const run='行动 / Movement',match='对局 / Match',earn='收益 / Rewards',shop='商店 / Shop'
+setting(match,'baseEnergy','初始能量 · Base energy',300,'HP',1,10000)
+setting(match,'roomEnergy','每加一间 · Extra room',30,'HP',0,1000)
+setting(match,'drain','自然消耗 · Drain per second',5,'HP/s',1,60)
+setting(match,'roundSeconds','比赛时长 · Round time',150,'s',10,900)
+setting(match,'countdown','倒计时 · Countdown',5,'s',1,30)
+setting(run,'walk','玩家横移 · Walk',2.5,'s/间',.2,15,false)
+setting(run,'climb','玩家爬梯 · Climb',2,'s/层',.2,15,false)
+setting(run,'wake','守卫唤醒 · Guard wake',1,'s',0,15,false)
+setting(run,'dogWalk','守卫移动 · Guard step',3,'s/间',.2,15,false)
+setting(run,'dogClimb','守卫爬梯 · Guard climb',3.5,'s/层',.2,15,false)
+setting(run,'stun','眩晕 · Stun',2.5,'s',0,15,false)
+setting(run,'bugInterval','虫咬间隔 · Bite interval',.5,'s',.05,10,false)
+setting(run,'bellTaps','脱钟次数 · Bell taps',10,'次',1,60)
+for(const [id,label,n] of [
+  ['lootLow','探索最低 · Visit min',3],['lootHigh','探索最高 · Visit max',7],
+  ['lootCap','探索上限 · Visit cap',120],['win','胜利 · Win',30],
+  ['loss','平局或失败 · Draw / loss',10],['guardBonus','守卫抓捕 · Capture',50],
+  ['perfect','全员胜利加成 · Full crew',90],['starter','新账号初始 · New player',200]
+])setting(earn,id,label,n,'T',0,100000)
+setting(shop,'roomPrice','首间房价 · First room',70,'T',0,100000)
+setting(shop,'roomGrowth','房价涨幅 · Room growth',25,'%',0,50,false)
+setting(shop,'fakePrice','第二假箱 · Second decoy',850,'T',0,100000)
+for(const [i,n] of [450,1050,2100].entries())setting(shop,'guard'+(i+2),'守卫 · Guard '+(i+2),n,'T',0,100000)
+const trapNames=['罐头 Cans','香蕉 Peel','钟 Bell','球拍 Paddle','地板 Boards','虫群 Bugs','鼠夹 Snap','电视 TV','鸽子 Birds','警报 Siren']
+for(const type of ['Power','Price'])for(const [i,k] of ORDER.entries()){
+  const range=type==='Power'&&['tv','boards'].includes(k)
+  for(let lv=1;lv<=3;lv++){
+    const purchase=type==='Price'
+    setting(purchase?'购买与升级 / Prices':'陷阱效果 / Effects',k+type+lv,
+      trapNames[i]+' · '+(purchase?(lv===1?'购买 Buy':'升级 Lv.'+lv):'Lv.'+lv),
+      (purchase?PRICE:POWER)[k][lv-1],purchase?'T':range?'间':k==='bugs'?'HP/次':'HP',range?1:0,range?6:purchase?100000:10000)
+  }
+}
+export const DEFAULT=Object.freeze(Object.fromEntries(specs.map(s=>[s.id,s.initial])))
+export function invalidSetting(c){
+  if(!c||typeof c!=='object'||Object.keys(c).length!==specs.length)return 'format'
+  for(const {id,min,max,integer} of specs){
+    if(!Number.isFinite(c[id])||c[id]<min||c[id]>max||integer&&!Number.isInteger(c[id]))return id
+  }
+  return c.lootLow>c.lootHigh?'lootLow':''
 }

@@ -1,6 +1,6 @@
-import {idx,xy,clamp,blank,ORDER,POWER,SHAPES,energyFor,damageAt,roomCount,isTrap,isChest,nextRoom,neighbors,reachable} from './rules.mjs'
+import {idx,xy,clamp,blank,ORDER,DEFAULT,SHAPES,initialEnergy,damageAt,roomCount,isTrap,isChest,nextRoom,neighbors,reachable} from './rules.mjs'
 
-export const WALK=2.5,LAUNCH=.5,FLIGHT=5/6,DOG_WALK=3,WAKE=1,STUN=2.5,ENTRY=.75
+export const WALK=DEFAULT.walk,LAUNCH=.5,FLIGHT=5/6,DOG_WALK=DEFAULT.dogWalk,WAKE=DEFAULT.wake,STUN=DEFAULT.stun,ENTRY=.75
 const EPS=1e-7, mix=(a,b,t)=>a+(b-a)*t
 export function noiseHits(shape,dx,dy,reach=1){
   switch(shape){
@@ -29,13 +29,14 @@ function soloMap(){
 // Only the server runs this state machine in PvP. The numeric seed and small
 // step remainder make a read-only poll and a later saved step agree.
 export class Heist{
-  constructor(map=null,levels={},seed=Math.floor(Math.random()*4294967295)){
+  constructor(map=null,levels={},seed=Math.floor(Math.random()*4294967295),config=DEFAULT){
+    this.config=config
     this.seed=seed>>>0
     this.pvp=!!map
     map??=soloMap()
     this.rooms=map.map((r,i)=>!r?null:{...r,...xy(i),id:i,level:levels[r.kind]||1,spent:false,seen:false,decor:(i+Math.floor(i/5))%28})
     this.rows=map.length/5
-    this.max=energyFor(roomCount(map))
+    this.max=initialEnergy(roomCount(map),config)
     this.energy=this.max
     this.life=[true,true,true]
     this.agent=null
@@ -44,7 +45,7 @@ export class Heist{
     this.state='pick'
     this.time=0
     this.residue=0
-    this.nextTick=.2
+    this.nextTick=1/this.tuning.drain
     this.drop=null
     this.ambushUntil=0
     this.reason=''
@@ -62,6 +63,7 @@ export class Heist{
     this.events.push({type,id:++this.eventId,x:this.agent?.px,y:this.agent?.py,time:this.time,...extra})
     if(this.events.length>22)this.events.shift()
   }
+  get tuning(){return this.config||DEFAULT}
   get lives(){return this.life.filter(Boolean).length}
   get at(){return !this.agent||this.agent.foyer!=null?null:this.rooms[this.agent.cell]}
   get location(){
@@ -82,7 +84,7 @@ export class Heist{
     d.state='used'
     this.reason=''
     this.agent={id:this.chosen,cell:idx(d.x,d.y),foyer:i,px:d.x+ENTRY*d.side,py:d.y,dir:-d.side,move:null,bag:false,bell:0,until:0,dizzy:false,air:false,hop:0,chain:'',stage:0,gap:0,bugAt:null}
-    this.nextTick=this.time+.2
+    this.nextTick=this.time+1/this.tuning.drain
     this.state='play'
     this.emit('enter')
     return true
@@ -105,7 +107,7 @@ export class Heist{
     if(r?.kind==='boards')this.trigger(r)
     a.foyer=null
     if(dx)a.dir=dx
-    a.move={fx:a.px,fy:a.py,tx:x,ty:y,target,dx,dy,exit,entry,ladder,start:Math.max(this.time,a.until),dur:dy?(ladder?span*2:LAUNCH+FLIGHT):Math.abs(x-a.px)*WALK}
+    a.move={fx:a.px,fy:a.py,tx:x,ty:y,target,dx,dy,exit,entry,ladder,start:Math.max(this.time,a.until),dur:dy?(ladder?span*this.tuning.climb:LAUNCH+FLIGHT):Math.abs(x-a.px)*this.tuning.walk}
     a.air=!!dy&&!this.stunned
     if(!this.stunned)this.beginMove(a.move)
     return true
@@ -221,7 +223,7 @@ export class Heist{
         d.trail.push({x:d.x,y:d.y})
       }
       d.mode='hunt';d.air=!!span
-      d.motion={fx:d.x,fy:d.y,tx:p.x,ty:p.y,start:this.time,dur:span?(span>1?span*3.5:3):Math.abs(dx)*DOG_WALK,ladder:span>1,returning}
+      d.motion={fx:d.x,fy:d.y,tx:p.x,ty:p.y,start:this.time,dur:span?(span>1?span*this.tuning.dogClimb:this.tuning.dogWalk):Math.abs(dx)*this.tuning.dogWalk,ladder:span>1,returning}
       if(dx)d.dir=Math.sign(dx)
       return
     }
@@ -231,7 +233,7 @@ export class Heist{
     if(d.mode==='sleep')return
     d.trail??=[] // Active matches saved before the new hearing rules.
     if(d.mode==='wake'){
-      if(this.time-d.start+EPS<WAKE)return
+      if(this.time-d.start+EPS<this.tuning.wake)return
       if(d.local&&d.home===this.agent.cell&&(this.stunned||this.agent.bell))return
       this.planDog(d)
     }else if(d.redirect&&!d.air)this.planDog(d)
@@ -266,7 +268,7 @@ export class Heist{
     if(this.energy===0){this.state='lost';this.reason='energy';this.emit('lost')}
   }
   trigger(r){
-    const a=this.agent,k=r.kind,power=POWER[k][r.level-1]
+    const a=this.agent,k=r.kind,power=this.tuning[k+'Power'+r.level]
     const first=a.chain!==k||a.gap>=2
     if(first){a.chain=k;a.stage=0}
     a.gap=0
@@ -276,24 +278,24 @@ export class Heist{
     if(SHAPES[k])this.noise(r,SHAPES[k],k==='boards'||k==='tv'?power:2)
     // A stack has one control effect. Additional hits cannot extend the timer.
     if(first){
-      if(k==='bell')a.bell=10
-      else if(!this.stunned)a.until=this.time+STUN
+      if(k==='bell')a.bell=this.tuning.bellTaps
+      else if(!this.stunned)a.until=this.time+this.tuning.stun
       if(k==='tv')a.dizzy=true
     }
     if(k==='snap')r.spent=true
-    if(k==='bugs'){a.bugDmg=total;a.bugAt=this.time+.5}
+    if(k==='bugs'){a.bugDmg=total;a.bugAt=this.time+this.tuning.bugInterval}
     else if(total)this.damage(total)
   }
   arrive(vertical,ladder=false){
     const r=this.at,a=this.agent
     r.seen=true
     if(vertical)this.noise(r,ladder||r.kind==='birds'?'point':'row')
-    if(this.pvp&&this.loot<120){
-      const n=Math.min(120-this.loot,3+Math.floor(this.rand()*5))
+    if(this.pvp&&this.loot<this.tuning.lootCap){
+      const n=Math.min(this.tuning.lootCap-this.loot,this.tuning.lootLow+Math.floor(this.rand()*(1+this.tuning.lootHigh-this.tuning.lootLow)))
       this.loot+=n;this.emit('coin',{n})
     }
     if(this.drop===r.id){a.bag=true;this.drop=null;this.emit('recover')}
-    if(a.dizzy){a.dizzy=false;a.stumble=a.until=this.time+STUN;this.emit('stumble')}
+    if(a.dizzy){a.dizzy=false;a.stumble=a.until=this.time+this.tuning.stun;this.emit('stumble')}
     if(isTrap(r.kind)&&!r.spent){
       if(r.kind!=='boards')this.trigger(r)
     }else a.gap++
@@ -354,14 +356,14 @@ export class Heist{
       return
     }
     if(this.time+EPS>=this.nextTick){
-      this.nextTick+=.2;this.damage(1,true)
+      this.nextTick+=1/this.tuning.drain;this.damage(1,true)
       if(this.state!=='play')return
     }
     if(a.move)this.updateMove()
     if(this.state!=='play')return
     if(a.bugAt!=null){
       if(a.air||this.location?.kind!=='bugs'||this.location?.id!==a.cell)a.bugAt=null
-      else if(this.time+EPS>=a.bugAt){a.bugAt+=.5;this.damage(a.bugDmg)}
+      else if(this.time+EPS>=a.bugAt){a.bugAt+=this.tuning.bugInterval;this.damage(a.bugDmg)}
     }
     for(const d of this.dogs)this.updateDog(d)
     this.collision()

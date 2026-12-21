@@ -1,0 +1,40 @@
+@font-face{font-family:Nunito;src:url('/nunito.ttf')}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:linear-gradient(120deg,#f3f4fe,#f4fbfc 58%,#eff8f6) fixed;color:#273753;font:15px/1.5 Nunito,system-ui,sans-serif}
+main{width:min(910px,94%);margin:auto;padding:22px 0 55px}
+header,a,.row,.bar{display:flex;align-items:center;gap:10px}
+header,.bar{justify-content:space-between}
+header span,.sub,#note,small{font-size:13px;color:#5e7189}
+a{font-size:18px;font-weight:800;text-decoration:none;color:#495581}
+canvas{width:42px;height:42px}
+h1{font-size:clamp(25px,4vw,34px);margin:18px 0 12px}
+section,.sheet{background:#fff;border:1px solid #dce5f1;border-radius:20px;box-shadow:0 7px 25px #30437c08}
+section{padding:18px 22px}
+p{margin:0 0 7px}
+.row{flex-wrap:wrap;margin-top:12px}
+button,input,select{font:inherit;color:inherit;border:1px solid #cfdaec;border-radius:10px;padding:9px 12px;background:white;min-width:0;max-width:100%}
+input,select{font-size:16px}
+button{cursor:pointer;background:#f0f3ff;color:#40558e;font-weight:750}
+button:hover{filter:brightness(.96)}
+.primary{background:#5264ae;color:white;border-color:#5264ae}
+#status{margin-top:14px;font-size:14px;color:#13745e;overflow-wrap:anywhere}
+#status.bad{color:#a63937}
+#note{margin:14px 3px}
+.bar{position:sticky;top:0;background:#f3f8fc;padding:10px 0;z-index:1}
+#filter,#code{flex:1}
+#group{max-width:47%}
+.sheet{overflow:hidden}
+table{border-collapse:collapse;width:100%;text-align:left;font-variant-numeric:tabular-nums}
+th,td{padding:10px 16px;border-bottom:1px solid #e9edf6}
+th{font-size:13px;color:#536788;background:#f8faff}
+th.section{background:#e6f4f2;color:#256462;font-size:14px}
+td:first-child{width:43%;font-weight:700}
+small{display:block;font-weight:400}
+td input{width:110px;padding:6px 8px;background:#eef5ff;color:#2452a4;font-weight:700}
+td input:read-only{background:white;border-color:transparent;color:#485c75}
+td input:invalid{background:#ffedee;color:#9a3243}
+@media(max-width:600px){
+section{padding:14px}th,td{padding:8px;font-size:13px}td input{width:90px}small{font-size:11px}
+tr>:nth-child(4){display:none}td:first-child{width:44%}button{font-size:13px;padding:10px}#code{width:115px}
+}

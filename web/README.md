@@ -6,14 +6,25 @@ Your saved castle is the home screen. Tap the castle to edit it or choose **Shop
 
 首页展示你保存的城堡。点击城堡直接编辑，或进入「商店」用 Tesser 购买房间、守卫和陷阱。可以在保存之前「测试布局」。「单人潜入」会生成另一座随机庄园。只有双人对战会结算 Tesser。
 
+## Live tuning · 实时数值管理
+
+[Open the balance sheet · 打开数值管理页](https://midnight-manor-paw-heist.silveryimpala128.chatgpt.site/balance.html)
+
+- On desktop Chrome or Edge, link your private workbook and keep the tab open. Save numeric changes in column D. On mobile, unlock with C5 and edit online. Changes go to the game only. The page does not write back to your workbook.<br>
+  电脑 Chrome 或 Edge 连接私人 Excel，保持网页开启，修改 D 列并保存。手机可用 C5 解锁网页直接编辑。修改只同步到游戏，不回写 Excel。
+- The editor checks ranges and versions before publishing to everyone. New movement, trap and reward settings apply to future actions or settlement. Energy capacity and timers are set at match start. Starting currency applies only to new profiles. Values below are defaults.<br>
+  管理页校验范围和版本，更新对所有人有效。移动、陷阱和奖励按后续动作或结算时的设置计算。能量上限和计时在开局时确定，初始资金只影响新账号。下文列出默认数值。
+- Self-hosting requires a private runtime secret named `BALANCE_KEY` for writes. Keep the key and workbook out of Git. The template uses C5 for that code, H9 onward for IDs from [specs](client/rules.mjs) and D9 onward for their numbers.<br>
+  自行部署时需设置服务端密钥 `BALANCE_KEY` 才能修改数值。请勿将管理码或私人表格上传仓库。模板 C5 放管理码，从第 9 行起 H 列填参数 ID，D 列填数值。
+
 ## Edit your castle · 编辑城堡
 
 - Drag an item from inventory to a room or move it directly between rooms. Swapping traps leaves guards in place. Drop an expansion on an empty upper tile to move the room and everything in it. The ladder reconnects automatically.<br>
   从库存拖入道具，或在房间之间拖动。交换陷阱时守卫留在原处。把扩建房拖到上方空格即可连同房内物品一起搬迁，梯子自动重接。
 - Drag to **Remove** to return an item, or choose **Remove** and tap a tile. **Undo** reverses an edit. The blue **i** explains each item. A green check means all copies are in use. Every profile starts with one of each trap. Existing profiles receive missing types.<br>
   拖到地图上方的「移除」即可收回，也可以选「移除」后点房间。点「撤销」可还原上一步。蓝色 **i** 显示道具说明，绿色对勾表示已全部放置。每种陷阱初始各一件，旧存档会补齐缺少的种类。
-- Use **Settings** on the home screen to edit your name, remap the four movement keys, interact key and solo map key, or send feedback. Your opponent sees your name in the lobby. Arrow keys always work. Tesser rotates through six shapes. Agents climb ladders one rung at a time.<br>
-  主界面「设置」可修改昵称、四个方向键、互动键和单人地图键，也可提交反馈。对手能在等候室看到昵称。方向键始终可用。Tesser 在六种形状间旋转变换，角色爬梯时会交替伸手和抬脚。
+- Use **Settings** on the home screen to edit your name, remap the four movement keys, interact key and solo map key, or send feedback. Your opponent sees your name in the lobby. Arrow keys always work. Tesser continuously morphs through six iridescent shapes. Agents climb ladders one rung at a time.<br>
+  主界面「设置」可修改昵称、四个方向键、互动键和单人地图键，也可提交反馈。对手能在等候室看到昵称。方向键始终可用。流彩 T 币在六种形状间连续旋转变形，角色爬梯时会交替伸手和抬脚。
 
 ## Play together · 双人对战
 
@@ -53,6 +64,10 @@ Your saved castle is the home screen. Tap the castle to edit it or choose **Shop
   共享能量为 `300 + 30 × (房间数 − 15)`。入内后每 0.2 秒消耗 1 点。一级捕鼠夹单次扣 120，一级虫子在接触期间每 0.5 秒扣 4。
 - Consecutive traps of the same type deal 100%, 80%, 60%, 40%, then 20% damage. The fifth tier is the floor. Control applies once per chain at its normal duration. A different type, two safe rooms or a fresh agent resets the chain.<br>
   连续触发同类陷阱的伤害依次为 100%、80%、60%、40%、20%，第五次后保持 20%。同一串控制只生效一次，时长不叠加。换类型、连续经过两间安全房或换角色后重置。
+
+Gameplay maps hide all guards. Only guards in the current room appear in close-up. Adjacent rooms show a question mark, with a marker for lost treasure. The editor still shows your placements.
+
+游戏地图隐藏所有守卫，房间近景只显示同房守卫。左右邻室显示问号，遗失宝箱保留标记。布防编辑界面仍显示自己的守卫。
 
 ## Tesser · 商店与收益
 
