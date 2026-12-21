@@ -107,17 +107,22 @@ export class Heist{
     if(dx)a.dir=dx
     a.move={fx:a.px,fy:a.py,tx:x,ty:y,target,dx,dy,exit,entry,ladder,start:Math.max(this.time,a.until),dur:dy?(ladder?span*2:LAUNCH+FLIGHT):Math.abs(x-a.px)*WALK}
     a.air=!!dy&&!this.stunned
+    if(!this.stunned)this.beginMove(a.move)
     return true
+  }
+  beginMove(m){
+    m.begun=true
+    this.emit(m.dy?'jump':'step')
+    // Takeoff is heard on the floor we leave. Search the landing room, even
+    // across a ladder. A squeaky floor delays takeoff until control returns.
+    // 在实际起跳时判断谁能听见。守卫跟到落点，悬空房间沿梯子追。
+    if(m.dy)this.noise(this.at,m.ladder?'point':'row',1,m.target)
   }
   updateMove(){
     const a=this.agent,m=a.move
     const t=this.time-m.start
-    if(t<0)return
-    if(!m.begun){
-      m.begun=true
-      this.emit(m.dy?'jump':'step')
-      if(m.ladder)this.noise(this.at,'point')
-    }
+    if(t+EPS<0)return
+    if(!m.begun)this.beginMove(m)
     const pct=clamp(t/m.dur,0,1)
     if(m.dy){
       a.air=true
@@ -132,10 +137,21 @@ export class Heist{
     a.approach={dx:-m.dx,dy:-m.dy}
     this.arrive(!!m.dy,m.ladder)
   }
-  noise(r,shape,reach=1){
+  noise(source,shape,reach=1,target=source.id){
     for(const d of this.dogs){
-      if(d.mode!=='sleep'||!noiseHits(shape,d.x0-r.x,d.y0-r.y,reach))continue
-      d.mode='wake';d.goal=r.id;d.start=this.time;d.local=d.home===r.id
+      // Hearing follows the dog, not its empty bed. Keep the latest audible
+      // destination even while waking. Quiet movement never calls this method.
+      const dx=Math.round(d.x)-source.x,dy=Math.round(d.y)-source.y
+      if(!noiseHits(shape,dx,dy,reach))continue
+      if(d.mode==='sleep'){
+        d.mode='wake'
+        d.start=this.time
+      }else if(d.mode==='hunt'){
+        if(d.goal===target&&!d.motion?.returning)continue
+        d.redirect=true
+      }
+      d.goal=target
+      d.local=d.home===target
     }
   }
   addDog(r,gray){
@@ -144,16 +160,17 @@ export class Heist{
     this.dogs.push(d);this.settle(d)
   }
   settle(d){
-    Object.assign(d,{x:d.x0+d.side*.31,y:d.y0,dir:-d.side,mode:'sleep',motion:null,path:[],hop:0,air:false,goal:null})
+    Object.assign(d,{x:d.x0+d.side*.31,y:d.y0,dir:-d.side,mode:'sleep',motion:null,path:[],trail:[],redirect:false,hop:0,air:false,goal:null,local:false})
   }
   // Try a single right-angle bend first. With floating rooms use a shortest
   // connected path if the selected bend crosses a missing room.
-  route(d){
-    const goal=xy(d.goal),vertical=d.x0!==goal.x&&d.y0!==goal.y&&this.rand()<.5
+  route(d,from=d.home){
+    const start=xy(from),goal=xy(d.goal)
+    const vertical=start.x!==goal.x&&start.y!==goal.y&&this.rand()<.5
     const walk=first=>{
-      let id=d.home,route=[id]
+      let id=from,route=[id]
       for(let axis of [first,!first]){
-        let step=axis?Math.sign(goal.y-d.y0):Math.sign(goal.x-d.x0)
+        let step=axis?Math.sign(goal.y-start.y):Math.sign(goal.x-start.x)
         if(!step)continue
         while(axis?xy(id).y!==goal.y:xy(id).x!==goal.x){
           let n=nextRoom(this.rooms,id,axis?0:step,axis?step:0)
@@ -165,33 +182,46 @@ export class Heist{
     }
     const selected=walk(vertical)||walk(!vertical)
     if(selected)return selected
-    const seen=new Set([d.home]),queue=[[d.home]]
+    const seen=new Set([from]),queue=[[from]]
     for(const path of queue){
       if(path.at(-1)===d.goal)return path
       for(const n of neighbors(this.rooms,path.at(-1)))if(!seen.has(n)){seen.add(n);queue.push([...path,n])}
     }
-    return [d.home]
+    return [from]
   }
   planDog(d){
-    const route=this.route(d),goal=xy(d.goal)
+    // A new sound may interrupt the trip home. Keep the unfinished return
+    // waypoint so the dog can retrace this detour after its next search.
+    if(d.motion?.returning&&(d.motion.tx!==d.x||d.motion.ty!==d.y))d.trail.push({x:d.motion.tx,y:d.motion.ty})
+    d.redirect=false
+    const from=idx(Math.round(d.x),Math.round(d.y))
+    const route=this.route(d,from),goal=xy(d.goal)
     const points=[{x:d.x,y:d.y}]
-    for(let i=1;i<route.length;i++){
-      let p=xy(route[i]),prev=points.at(-1)
-      if(p.y!==prev.y)p.x=prev.x
-      points.push(p)
+    for(const id of route.slice(1)){
+      const point=xy(id),prev=points.at(-1)
+      if(point.y!==prev.y)point.x=prev.x
+      points.push(point)
     }
-    // For a sound in the home room, walk across the room once.
     const side=Math.sign(points.at(-2)?.x-goal.x)||d.side
     const pace=[{x:goal.x-side*.34,y:goal.y},{x:goal.x+side*.34,y:goal.y},points.at(-1)]
-    d.path=[...points.slice(1),...pace,...points.slice(0,-1).reverse()]
+    d.path=[...points.slice(1),...pace.map((p,i)=>({...p,sweep:i>0}))]
     this.nextLeg(d)
   }
   nextLeg(d){
-    while(d.path.length){
-      let p=d.path.shift(),span=Math.abs(p.y-d.y),dx=p.x-d.x
+    // Save actual turns, excluding the back-and-forth search inside a room.
+    // 保存实际走过的转折点，避免改道后瞬移或穿过空格。
+    while(d.path.length||d.trail.length){
+      const returning=!d.path.length
+      const p=returning?d.trail.pop():d.path.shift()
+      const span=Math.abs(p.y-d.y),dx=p.x-d.x
       if(!span&&Math.abs(dx)<EPS)continue
+      if(!returning&&!p.sweep){
+        const earlier=d.trail.findIndex(q=>q.x===d.x&&q.y===d.y)
+        if(earlier>=0)d.trail.length=earlier
+        d.trail.push({x:d.x,y:d.y})
+      }
       d.mode='hunt';d.air=!!span
-      d.motion={fx:d.x,fy:d.y,tx:p.x,ty:p.y,start:this.time,dur:span?(span>1?span*3.5:3):Math.abs(dx)*DOG_WALK,ladder:span>1}
+      d.motion={fx:d.x,fy:d.y,tx:p.x,ty:p.y,start:this.time,dur:span?(span>1?span*3.5:3):Math.abs(dx)*DOG_WALK,ladder:span>1,returning}
       if(dx)d.dir=Math.sign(dx)
       return
     }
@@ -199,11 +229,12 @@ export class Heist{
   }
   updateDog(d){
     if(d.mode==='sleep')return
+    d.trail??=[] // Active matches saved before the new hearing rules.
     if(d.mode==='wake'){
       if(this.time-d.start+EPS<WAKE)return
       if(d.local&&d.home===this.agent.cell&&(this.stunned||this.agent.bell))return
       this.planDog(d)
-    }
+    }else if(d.redirect&&!d.air)this.planDog(d)
     const m=d.motion
     if(!m)return
     const t=this.time-m.start
@@ -211,7 +242,12 @@ export class Heist{
       d.hop=m.ladder?0:Math.sin(Math.min(t,1)*Math.PI)*.17
       d.y=mix(m.fy,m.ty,clamp(m.ladder?t/m.dur:(t-1)/2,0,1))
     }else d.x=mix(m.fx,m.tx,clamp(t/m.dur,0,1))
-    if(t+EPS>=m.dur){d.x=m.tx;d.y=m.ty;d.air=false;d.hop=0;this.nextLeg(d)}
+    if(t+EPS>=m.dur){
+      d.x=m.tx;d.y=m.ty;d.air=false;d.hop=0
+      // Never turn in midair. Finish the current crossing, then change route.
+      if(d.redirect)this.planDog(d)
+      else this.nextLeg(d)
+    }
   }
   collision(){
     const a=this.agent

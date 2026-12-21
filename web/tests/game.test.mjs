@@ -258,3 +258,78 @@ test('first escape frame ends both sides even when polling late',()=>{
   assert.equal(r.results[0].outcome,'victory')
   assert.equal(r.games[1].energy,291)
 })
+
+test('jump up or down from a sleeping guard and it searches the landing room',()=>{
+  for(const [from,to,dy] of [[25,20,-1],[20,25,1]]){
+    const m=layout()
+    m[from].guard=true
+    const g=at(begin(m),from),d=g.dogs[0]
+    assert.ok(g.go(0,dy))
+    assert.equal(d.goal,to)
+    assert.equal(d.mode,'wake')
+    g.advance(.99);assert.equal(d.mode,'wake')
+    g.advance(.01);assert.equal(d.mode,'hunt')
+    assert.ok(d.air);assert.equal(d.motion.ty,g.rooms[to].y)
+    g.advance(3);assert.equal(d.y,g.rooms[to].y)
+    assert.equal(g.captures,0)
+    g.advance(1);assert.equal(g.captures,1)
+  }
+})
+test('jump sound reaches the takeoff and landing neighborhoods, not remote rooms',()=>{
+  const m=layout()
+  for(const i of [25,26,21,24])m[i].guard=true
+  const g=at(begin(m),25),guard=i=>g.dogs.find(d=>d.home===i)
+  assert.ok(!g.go(0,1))
+  assert.ok(g.dogs.every(d=>d.mode==='sleep'))
+  g.go(0,-1)
+  assert.equal(guard(26).goal,20);assert.equal(guard(21).mode,'sleep')
+  g.advance(1.4)
+  assert.equal(guard(21).goal,20);assert.equal(guard(24).mode,'sleep')
+  assert.equal(guard(25).start,0)
+})
+test('the guard checks the last sound and returns home if the player walks away quietly',()=>{
+  const m=layout();m[25].guard=true
+  const g=at(begin(m),25),d=g.dogs[0]
+  g.go(0,-1);g.advance(1.4)
+  g.go(1,0);g.advance(3)
+  assert.equal(g.agent.cell,21);assert.equal(d.goal,20)
+  g.advance(10)
+  assert.equal(g.captures,0);assert.equal(d.mode,'sleep')
+  assert.equal(d.y,5);assert.equal(d.x,d.x0+d.side*.31)
+})
+test('a noisy trap redirects a moving guard using its current position, not its bed',()=>{
+  const m=layout();m[25].guard=true;item(m,21,'cans')
+  const g=at(begin(m),25),d=g.dogs[0]
+  g.go(0,-1);g.advance(1.4);g.go(1,0);g.advance(2.55)
+  assert.equal(d.goal,21);assert.equal(d.air,true)
+  assert.equal(d.motion.ty,4)
+  const copy=Heist.load(JSON.parse(JSON.stringify(g)))
+  for(const h of [g,copy]){
+    h.advance(.1)
+    assert.equal(h.dogs[0].motion.tx,1);assert.equal(h.dogs[0].motion.fy,4)
+    h.advance(5);assert.equal(h.captures,1)
+  }
+})
+test('a ladder leads the starting guard to the far end, without stopping in empty space',()=>{
+  const m=layout();m[15].guard=true;m[0]=blank()
+  const g=at(begin(m),15),d=g.dogs[0]
+  g.go(0,-1);g.advance(1)
+  assert.equal(d.goal,0);assert.equal(d.motion.ty,0);assert.ok(d.motion.ladder)
+  g.advance(10.5);assert.equal(d.y,0)
+})
+test('a guard hearing a new noise on the way home turns around and can still retrace the route',()=>{
+  const m=layout();m[25].guard=true
+  const g=at(begin(m),19),d=g.dogs[0]
+  g.noise(g.rooms[26],'row')
+  for(let i=0;i<120&&!d.motion?.returning;i++)g.advance(.1)
+  assert.equal(d.motion.returning,true)
+  g.advance(.25)
+  const x=d.x
+  g.noise(g.rooms[21],'column');g.advance(.1)
+  assert.equal(d.goal,21);assert.equal(d.motion.fx,x)
+  for(let i=0;i<240&&d.mode!=='sleep';i++){
+    assert.ok(d.motion.fx===d.motion.tx||d.motion.fy===d.motion.ty)
+    g.advance(.1)
+  }
+  assert.equal(d.mode,'sleep');assert.equal(d.y,5)
+})

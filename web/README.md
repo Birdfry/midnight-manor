@@ -41,8 +41,12 @@ Your saved castle is the home screen. Tap the castle to edit it or choose **Shop
   初始 3 层，每层 5 间。逐格扩建，最多 6 层、30 间。悬空房间自动连接梯子，爬梯速度稍慢。保存时检查通往出口的路径。
 - Place up to 4 guards and 16 traps. One guard and one trap may share a room. Each chest needs a separate room in the middle three columns with at least two connections. Place one treasure and up to two decoys. Each side needs an entrance free of direct damage.<br>
   最多放 4 名守卫和 16 个陷阱。一个房间可以同时放一个守卫和一个陷阱。放置 1 个真箱和最多 2 个假箱，宝箱独占中间三列的房间，每个至少有两条相邻通路。左右各留至少一个无直接伤害的入口房。
-- Sleeping guards cannot catch you. Sounds wake them in one second. A guard awakened by a trap in its room waits for your control effect to end. Bugs and mouse traps are silent. Jumps and ladders make noise.<br>
-  睡着的守卫不会抓人。守卫听到声音后需要 1 秒醒来。同房陷阱惊醒的守卫会等控制结束再行动。虫子和捕鼠夹无声，跳跃落地和爬梯会发声。
+- A sleeping guard cannot catch you. A guard that hears a noise takes one second to wake. A trap that wakes a guard in its own room gives you time to recover before that guard starts moving. Walking, bugs and mouse traps are silent.<br>
+  睡着的守卫不会抓人。听到声音后，守卫用 1 秒醒来。同房陷阱惊醒的守卫会等控制结束再动。普通走路、虫子和捕鼠夹都无声。
+- Jump up or down and a guard in the room you left will follow to the landing room. Takeoff and landing are audible in the room and its immediate left and right neighbors. Landing among pigeons keeps the side rooms quiet. Climbing a ladder draws guards at either end to the destination.<br>
+  无论向上跳还是向下跳，起跳房间里的守卫都会跟到落点。起跳声和落地声各传到本房及左右相邻房，落在信鸽房时左右房间听不到落地声。爬梯声会把梯子两端的守卫引到目的地。
+- Guards search the last sound they heard. A noisy trap draws them to that trap. They move horizontally or vertically, finish a jump or climb before turning, and retrace their steps if the search fails. Walking away quietly leaves the guard searching the old location.<br>
+  守卫沿上下左右四个方向去搜索最近听到的声源。发声的陷阱会把守卫引到陷阱房。跳跃或爬梯途中会先到另一端再改道。安静走开后，守卫仍会搜索上一个声源，找不到人就原路返回。
 - A decoy catches one agent if opened first. Opening the real chest can seal up to two doors. Unused decoys then release at most one temporary gray dog, which can catch once.<br>
   先点开的假箱只会抓走一名角色。打开真箱后最多封两扇门，剩余假箱合计最多释放一只只能抓人一次的临时灰狗。
 - Shared energy is `300 + 30 × (rooms − 15)`. Inside, 1 energy drains every 0.2 seconds. A level-one mouse trap costs 120 once. Level-one bugs cost 4 every 0.5 seconds while exposed.<br>

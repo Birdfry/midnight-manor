@@ -207,7 +207,7 @@ function itemInfo(k){
   const lv=p.levels[k]||1,n=p.stock[k],free=n-inventory(draft)[k]
   const info={
     room:tr('Add a room to any open tile above the first three floors. Gaps get ladders. Drag a room to a new open tile to move everything inside it.','在前三层上方的任意空格扩建。悬空处自动接梯子。把扩建房拖到空格，房内物品一起移动。'),
-    guard:tr('A sleeping guard cannot catch you. Sound wakes it in 1 second. It searches the source, then returns. A guard can share a room with a trap.','睡着的守卫不会抓人。听到声音后用 1 秒醒来，前往声源搜索，再原路返回。可与一个陷阱同房。'),
+    guard:tr('A sleeping guard cannot catch you. It wakes in 1 second, then moves up, down, left or right toward the last sound it heard. Jump from floor 1 to floor 2 and a guard in your starting room follows you to floor 2. A guard can share a trap room.','睡着的守卫不会抓人。听到声音后用 1 秒醒来，沿上下左右四个方向追查最近听到的声音。你从一楼跳到二楼，起跳房间的守卫也会跟到二楼搜索。守卫可与一个陷阱同房。'),
     real:tr('Hide the treasure alone in a middle column with two routes. When opened, up to two doors lock. Escape through green. Recover dropped treasure in the glowing room.','真箱独占中间三列里的房间，至少保留两条通路。开箱后最多锁两扇门，从绿门逃出。宝箱丢失时回发光房间找回。'),
     fake:tr('Opening a decoy catches one agent and uses up that decoy. When the real chest opens, all unused decoys together release at most one gray guard for a single capture.','先开假箱会被伏击一次，随后假箱失效。真箱开启时，剩余假箱合计最多放出一只只能抓人一次的灰狗。')
   }
