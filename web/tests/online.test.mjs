@@ -48,6 +48,7 @@ test('a second identical payment has no effect. Invalid builds and unowned defen
   assert.equal((await call('a','profile')).profile.stock.room,16)
   const m=first.profile.map
   m[1]={kind:'snap',n:1,guard:false}
+  Object.assign(m.find(r=>r?.kind==='clear'),{kind:'snap',n:1})
   assert.equal((await call('a','save',m)).error,'short')
   m[1].n=2
   assert.equal((await call('a','save',m)).error,'occupied')

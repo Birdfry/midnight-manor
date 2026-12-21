@@ -1,3 +1,4 @@
+import {goldShape} from './coin.mjs'
 import {iconId,nextRoom} from './rules.mjs'
 import {box,oval,line,path,paint,star,agent,dog,stamp,tau,INK,gold,cream,label} from './art.mjs'
 
@@ -23,24 +24,24 @@ export function canvas2d(el){
 // A hypercube has 16 vertices. Changing one coordinate traces one of its 32 edges.
 // 四维顶点按单个坐标的差异连接，在 XW 平面旋转后投影到画布。
 export function tesser(c,x,y,size,time=0,coin=false){
+  if(coin)return goldShape(c,x,y,size,time)
   c.save();c.translate(x,y);c.scale(size/100,size/100)
-  const a=coin?time*.65:Math.sin(time*.6)*.11,cs=Math.cos(a),sn=Math.sin(a)
+  const a=Math.sin(time*.6)*.11,cs=Math.cos(a),sn=Math.sin(a)
   const pts=Array.from({length:16},(_,i)=>{
     let X=i&1?1:-1,Y=i&2?1:-1,Z=i&4?1:-1,W=i&8?1:-1
     const k=48/(2.62-W*cs-X*sn)
     return [(X*cs-W*sn+Z*.45)*k,(Y-Z*.42)*k]
   })
-  const colors=coin?['#fff6cc','#ffe096','#ffca6e']:['#ffffff','#d7e9ff','#d9dff1']
+  const colors=['#ffffff','#d7e9ff','#d9dff1']
   for(const [f,col] of [[[0,1,5,4],0],[[0,1,3,2],1],[[1,5,7,3],2]])
-    poly(c,f.map(n=>pts[n+8]),colors[col]+(coin?'ba':'75'))
+    poly(c,f.map(n=>pts[n+8]),colors[col]+'75')
   for(const [f,col] of [[[0,1,5,4],0],[[0,1,3,2],1],[[1,5,7,3],2]])
     poly(c,f.map(n=>pts[n]),colors[col])
   for(let i=0;i<16;i++)for(let step of [1,2,4,8])if(!(i&step)){
-    const color=coin?(step===8?'#c58438':'#a66327'):(step===8?'#98acca':'#7589a8')
-    line(c,...pts[i],...pts[i+step],color,coin?4.3:1.55)
-    if(coin)line(c,...pts[i],...pts[i+step],'#ffdf89',1.7)
+    const color=(step===8?'#98acca':'#7589a8')
+    line(c,...pts[i],...pts[i+step],color,1.55)
   }
-  for(let j of [8,9,10,11,13,14,15,12])oval(c,...pts[j],coin?2.8:1.75,coin?2.8:1.75,coin?'#fff9d7':'#6584ac',null)
+  for(let j of [8,9,10,11,13,14,15,12])oval(c,...pts[j],1.75,1.75,'#6584ac',null)
   c.restore()
 }
 
@@ -69,6 +70,65 @@ export function sky(el){
   }
 }
 const tileColors=[['#f0f1ff','#d5dbf3'],['#ecf9f6','#c8e6e3'],['#fff5eb','#f3dac8'],['#eaf4ff','#c9def4']]
+function furnishings(c,x,y,w,h,decor){
+  const U=Math.min(w,h)
+  if(U<36)return
+  const color='#8095b2',light='#fffdfa',pale='#c4d6ed'
+  // Details sit along the two side walls, away from doors and center traps.
+  for(const dir of [-1,1]){
+    if(U<102&&dir===1)continue
+    const variant=(decor+(dir===1?3:0))%7
+    const f=U*(U<115?.002:.0025)
+    c.save();c.translate(x+w*.294*dir,y-h*(dir===1?.199:.184));c.scale(f,f)
+    c.globalAlpha*=U<115?.78:.92
+    const plank=()=>box(c,-38,23,76,8,3,light,color,3)
+    if(variant===0){
+      // A framed mountain print.
+      box(c,-36,-29,72,57,5,light,color,3)
+      box(c,-29,-22,58,43,2,'#ddebfc',null)
+      oval(c,13,-9,7,7,'#facb72',null)
+      poly(c,[[-28,13],[-11,-10],[2,7],[10,0],[29,19],[-28,19]],'#98c9c0')
+      poly(c,[[-19,1],[-11,-10],[-5,-2],[-13,-4]],light)
+    }else if(variant===1){
+      plank()
+      for(let j=0;j<4;j++){
+        c.save();c.translate(-27+15*j,23)
+        if(j===3)c.rotate(.28)
+        const H=[45,34,42,39][j]
+        box(c,-4,-H,11,H,2,['#9cc9db','#ffb6a7','#c5bce8','#ffe1a0'][j],color,2.5)
+        line(c,-1,-H+9,4,-H+9,light,3);c.restore()
+      }
+    }else if(variant===2){
+      plank()
+      for(let j=-1;j<=1;j++){
+        line(c,0,1,j*17,-17,color,3)
+        oval(c,j*16,-20+9*Math.abs(j),8,16,j?'#99cfbc':'#74b29e',color,2,j*.85)
+      }
+      poly(c,[[-17,-1],[17,-1],[12,22],[-12,22]],'#ffc1a4',color,2.5)
+      box(c,-19,-3,38,7,3,'#ffdcbd',color,2)
+    }else if(variant===3){
+      oval(c,0,0,28,28,'#ffdea1',color,3)
+      oval(c,0,0,22,22,light,color,2)
+      line(c,0,0,0,-13,color,4);line(c,0,0,10,6,color,4)
+    }else if(variant===4){
+      box(c,-23,-34,46,68,21,'#fbfdff',color,3)
+      box(c,-17,-28,34,54,16,'#cfe5fb',null)
+      line(c,0,-31,0,29,color,2);line(c,-19,0,19,0,color,2)
+      box(c,-28,28,56,6,2,light,color,2)
+    }else if(variant===5){
+      line(c,0,-34,0,-21,color,2.5)
+      line(c,-29,-21,29,-21,color,3)
+      for(let j=-1;j<=1;j++){
+        line(c,22*j,-20,22*j,j?1:17,color,2)
+        star(c,22*j,j?5:22,13,j?'#ffce7a':'#98badf')
+      }
+    }else{
+      tesser(c,0,0,66,.4)
+      star(c,30,-28,10,'#e8b467')
+    }
+    c.restore()
+  }
+}
 export function backdrop(c,x,y,w,h,decor,entry=false){
   const [wall,floor]=entry?['#fffbef','#f5e2b3']:tileColors[decor%4]
   const X=x-w*.5,Y=y-h*.5,U=Math.min(w,h)
@@ -82,17 +142,7 @@ export function backdrop(c,x,y,w,h,decor,entry=false){
   poly(c,[[X,y+h*.5],[x-w*.4,y+h*.29],[x+w*.4,y+h*.29],[x+w*.5,y+h*.5]],floor,'#a5b6cb',stroke)
   for(let j=-2;j<=2;j++)line(c,x+j*w*.13,y+h*.29,x+j*w*.166,y+h*.5,'#ffffffb0',stroke)
   if(entry)return
-  if(U>155){
-    c.save();c.globalAlpha=.52;tesser(c,x-w*.274,y-h*.175,U*.205);c.restore()
-    star(c,x+w*.285,y-h*.24,U*.031,'#aec1db')
-    star(c,x+w*.245,y-h*.176,U*.014,'#aec1db')
-  }else if(U>42){
-    // A small round window leaves the center of the room free for the trap.
-    const px=x-.298*w,py=y-.16*h,v=U*.105
-    box(c,px-v*.62,py-v,v*1.24,v*1.82,v*.56,white,'#a1b1cb',U*.014)
-    line(c,px,py-v,px,py+v*.78,'#a1b1cb',U*.016)
-    line(c,px-v*.57,py,px+v*.57,py,'#a1b1cb',U*.016)
-  }
+  furnishings(c,x,y,w,h,decor)
 }
 function turret(c,x,y,flip){
   c.save();c.translate(x,y);c.scale(flip,1)
@@ -154,7 +204,7 @@ function castle(c,A,map,tops,row){
     box(c,x-66,Y(i),132,row,6,'#fdfefe',edge,3)
     c.save()
     c.beginPath();c.roundRect(x-60,Y(i)+6,120,row-12,4);c.clip()
-    backdrop(c,x,y,120,row-12,(i+Math.floor(i/5))%4)
+    backdrop(c,x,y,120,row-12,(i+Math.floor(i/5))%28)
     c.restore()
     box(c,x-60,Y(i)+6,120,row-12,4,null,'#aab9ce',2)
     if(r.kind!=='clear'){

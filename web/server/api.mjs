@@ -1,4 +1,4 @@
-import {newPlayer,buy,clean,validate,idx,raidView} from '../client/rules.mjs'
+import {newPlayer,buy,clean,validate,idx,raidView,initializeProfile,validKeys} from '../client/rules.mjs'
 import {Heist} from '../client/engine.mjs'
 
 const WAIT=30*60*1000, ROUND=150000
@@ -8,7 +8,7 @@ const fail=error=>({error})
 const guestId=async key=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))),x=>x.toString(16).padStart(2,'0')).join('')
 const changes=r=>r.meta.changes>0
 function seat(id,p){
-  return {id,map:p.map,levels:p.levels,ready:false,commands:[]}
+  return {id,name:p.name,map:p.map,levels:p.levels,ready:false,commands:[]}
 }
 // The owner's dashboard receives their own whole layout. The attacker gets only
 // explored cells, with both unopened chest types encoded as "chest".
@@ -68,7 +68,7 @@ export function advanceRace(r,now){
   else if(stop>=r.start+ROUND)finish(r,-1,'timeout')
 }
 function snapshot(r,i,now){
-  const common={code:r.code,now,start:r.start||0,deadline:r.start?r.start+ROUND:0,host:i===0,ready:r.seats[i].ready,otherReady:!!r.seats[1-i]?.ready,joined:r.seats.length===2}
+  const common={rivalName:r.seats[1-i]?.name||'',code:r.code,now,start:r.start||0,deadline:r.start?r.start+ROUND:0,host:i===0,ready:r.seats[i].ready,otherReady:!!r.seats[1-i]?.ready,joined:r.seats.length===2}
   if(r.end)return {...common,end:r.end,result:r.results?.[i]}
   if(!r.start)return {...common,expires:r.created+WAIT}
   if(now<r.start)return common
@@ -79,7 +79,7 @@ function snapshot(r,i,now){
   if(raidView(own)==='recruit')view.defense=visible(r.games[1-i],true)
   return view
 }
-export async function handle(db,data,now=Date.now()){
+export async function handle(db,data,now=Date.now(),testCode=''){
   const {key,op,arg,cmd}=data
   if(typeof key!=='string'||!/^([a-f0-9]{32,80})$/.test(key))return fail('profile')
   const id=await guestId(key)
@@ -95,10 +95,49 @@ export async function handle(db,data,now=Date.now()){
       await q('INSERT OR IGNORE INTO players (id,data,version) VALUES (?,?,0)',id,JSON.stringify(newPlayer())).run()
       continue
     }
-    const p=JSON.parse(row.data)
+    const p=initializeProfile(JSON.parse(row.data))
+    if(op==='profile'&&JSON.stringify(p)!==row.data){
+      if(!changes(await updatePlayer(p,row.version).run()))continue
+      continue
+    }
     const reply=(race=null)=>({profile:p,race})
     if(op==='profile'&&!p.active)return reply()
     if(!['profile','sync'].includes(op)&&(typeof cmd!=='string'||!cmd.length||cmd.length>64))return fail('request')
+    if(op==='settings'||op==='feedback'){
+      if(p.active)return fail('inRace')
+      if(p.latest===cmd)return {...reply(),notice:p.notice}
+      let message
+      if(op==='settings'){
+        if(typeof arg?.name!=='string'||!validKeys(arg.keys))return fail('badSettings')
+        const name=arg.name.normalize('NFC').trim()
+        if([...name].length>16||/[<>\p{Cc}\p{Cf}]/u.test(name))return fail('badName')
+        p.name=name;p.keys=arg.keys;p.notice='settingsSaved'
+      }else{
+        if(typeof arg!=='string'||!arg.trim()||arg.length>600)return fail('badFeedback')
+        const value=arg.trim()
+        if(testCode&&value===testCode){
+          p.notice=p.testGranted?'claimed':'grant'
+          if(!p.testGranted){
+            p.coins+=10000000
+            p.testGranted=true
+          }
+        }else{
+          if(p.lastNote!=null&&now-p.lastNote<10000)return fail('slowNote')
+          p.lastNote=now
+          p.notice='thanks'
+          message=value
+        }
+      }
+      p.latest=cmd
+      const update=updatePlayer(p,row.version)
+      if(message){
+        // Store only the message, a random receipt and its timestamp. This
+        // separate table is never included in a profile or a race response.
+        const note=q('INSERT INTO feedback(id,message,created) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM players WHERE id=? AND version=?)',crypto.randomUUID(),message,now,id,row.version)
+        if(!changes((await db.batch([note,update]))[1]))continue
+      }else if(!changes(await update.run()))continue
+      return {...reply(),notice:p.notice}
+    }
     if(['buy','save'].includes(op)){
       if(p.active)return fail('inRace')
       if(p.latest===cmd)return reply()
@@ -205,7 +244,7 @@ export async function api(request,env){
     if(body.length>10000)return new Response('{}',{status:413,headers})
     const data=JSON.parse(body)
     if(!data||typeof data!=='object')return new Response('{}',{status:400,headers})
-    return new Response(JSON.stringify(await handle(env.DB,data)),{headers})
+    return new Response(JSON.stringify(await handle(env.DB,data,Date.now(),env.TESSER_TEST_CODE)),{headers})
   }catch(e){
     console.error('Race service',e.message)
     return new Response('{"error":"server"}',{status:500,headers})

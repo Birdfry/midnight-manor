@@ -34,7 +34,7 @@ export function label(c,txt,x,y,size,f=cream,s=INK,l=.14){
   c.restore()
 }
 // Three different silhouettes. Feet step independently while the head stays upright.
-export function agent(c,id,x,base,h,dir=1,phase=0,tilt=0,blink=false){
+export function agent(c,id,x,base,h,dir=1,phase=0,tilt=0,blink=false,climb=false){
   const f=colors[id],action=Math.sin(phase),bunny=id===2,fox=id===0
   c.save();c.translate(x,base);c.scale(h/119*dir,h/119)
   if(bunny)c.scale(.91,.91)
@@ -42,12 +42,23 @@ export function agent(c,id,x,base,h,dir=1,phase=0,tilt=0,blink=false){
   if(fox)path(c,'M-48 -44 L-35 -40 -46 -33Z',cream,null)
   if(id===1)path(c,'M-11 -16 Q-40 -5 -40 -31',null,INK,13),path(c,'M-11 -16 Q-40 -5 -40 -31',null,f,6)
   if(bunny)oval(c,-20,-17,10,10,cream)
-  for(const d of [-1,1])oval(c,d*12+action*8*d,-6-Math.max(0,-action*d)*7,9,6,INK,null)
+  for(const d of [-1,1]){
+    const lift=climb?11*(1+d*action):Math.max(0,-action*d)*7
+    const foot=climb?d*17:d*12+action*8*d
+    if(climb)line(c,d*9,-15,foot,-6-lift,INK,9)
+    oval(c,foot,-6-lift,9,6,INK,null)
+  }
   c.rotate(tilt)
   box(c,-20,-48,40,39,14,'#869ab9')
-  for(const d of [-1,1])oval(c,19*d,-27+action*d*6,6,9,INK,null)
+  if(!climb)for(const d of [-1,1])oval(c,19*d,-27+action*d*6,6,9,INK,null)
   box(c,-22,-49,44,17,8,f)
   box(c,-5,-25,10,8,2,gold,INK,2.8)
+  if(climb)for(const d of [-1,1]){
+    const reach=-45+action*d*14
+    line(c,18*d,-36,37*d,reach,INK,12)
+    line(c,18*d,-36,37*d,reach,'#859ec3',6)
+    oval(c,37*d,reach,7,7,cream,INK,3)
+  }
   c.translate(0,-74-Math.abs(action)*2)
   for(const d of [-1,1]){
     c.save();c.scale(d,1)

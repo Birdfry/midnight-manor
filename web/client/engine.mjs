@@ -33,7 +33,7 @@ export class Heist{
     this.seed=seed>>>0
     this.pvp=!!map
     map??=soloMap()
-    this.rooms=map.map((r,i)=>!r?null:{...r,...xy(i),id:i,level:levels[r.kind]||1,spent:false,seen:false,decor:(i+Math.floor(i/5))%4})
+    this.rooms=map.map((r,i)=>!r?null:{...r,...xy(i),id:i,level:levels[r.kind]||1,spent:false,seen:false,decor:(i+Math.floor(i/5))%28})
     this.rows=map.length/5
     this.max=energyFor(roomCount(map))
     this.energy=this.max

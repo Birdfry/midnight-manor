@@ -20,7 +20,7 @@ function crystal(c,x,y,w,h,edit){
   box(c,x-w/2,y-h/2,w,h,r,f,rim,2)
 }
 export function buildGame(map){
-  return {rows:6,rooms:map.map((r,i)=>r&&({...r,id:i,...xy(i),seen:true,decor:i%4})),doors:Array.from({length:6},(_,id)=>({id,y:3+Math.floor(id/2),side:id%2?1:-1,x:id%2?4:0,state:'open'})),dogs:[],agent:null,events:[],state:'edit'}
+  return {rows:6,rooms:map.map((r,i)=>r&&({...r,id:i,...xy(i),seen:true,decor:(i+Math.floor(i/5))%28})),doors:Array.from({length:6},(_,id)=>({id,y:3+Math.floor(id/2),side:id%2?1:-1,x:id%2?4:0,state:'open'})),dogs:[],agent:null,events:[],state:'edit'}
 }
 export class Board{
   constructor(el,A){
@@ -167,7 +167,7 @@ export class Board{
     if(!a)return
     const m=a.move,here=g.location
     const foyer=a.foyer!=null||m?.entry&&!here?.seen
-    const climbing=m?.ladder&&!here?.seen
+    const climbing=m?.ladder&&g.time>=m.start
     const r=here?.seen?here:g.at
     const tall=g.rows-Math.floor(g.rooms.findIndex(Boolean)/5)>4
     const inset=w<h*1.94?Math.min(h*.25,tall?118:79):0
@@ -198,10 +198,23 @@ export class Board{
       if(m)px+=d*W*clamp(Math.abs(a.px-m.fx)*1.8,0,.57)
       label(c,(g.rows-a.py)+'F',x,y-H*.235,H*.118,INK,null)
     }else if(climbing){
-      ladder(c,x,y-H*.6,y+H*.63,H*.34)
-      px=x;py=y+H*.21
-      const f=a.py-Math.floor(a.py)
-      for(let j=-4;j<5;j++)line(c,x-H*.15,y+H*(j*.18-f*.18),x+H*.15,y+H*(j*.18-f*.18),'#ffffff',H*.012)
+      // Translate the ladder by the actual distance climbed, including descents.
+      const offset=a.py-m.fy,tread=H*.11
+      box(c,x-H*.21,y-H*.5,H*.42,H,0,'#dfebf9',null)
+      for(let side of [-1,1]){
+        const gx=x+side*H*.115
+        line(c,gx,y-H*.55,gx,y+H*.55,rim,H*.038)
+        line(c,gx,y-H*.55,gx,y+H*.55,'#e0ebfb',H*.019)
+      }
+      for(let j=-6;j<=6;j++){
+        const ry=y+(j-offset*6%1)*tread
+        line(c,x-H*.117,ry,x+H*.117,ry,rim,H*.037)
+        line(c,x-H*.117,ry,x+H*.117,ry,'#ffdc94',H*.021)
+      }
+      px=x;py=y+H*(.17+.15*m.dy*(Math.abs(offset/(m.ty-m.fy))-.5))
+      label(c,(g.rows-m.fy)+'F',x-W*.305,y-H*.14,H*.072,rim,null)
+      label(c,m.dy<0?'↑':'↓',x-W*.305,y,H*.095,rim,null)
+      label(c,(g.rows-m.ty)+'F',x-W*.305,y+H*.14,H*.072,rim,null)
     }else if(r){
       for(const side of [-1,1]){
         const d=g.doors.find(d=>d.side===side&&d.y===r.y&&d.x===r.x)
@@ -247,7 +260,7 @@ export class Board{
       if(f.type==='coin'){
         const v=clamp((t-f.start)/1.32,0,1),x=mix(X(f.x),w*.89,v*v),y=mix(Y(f.y),10,v)-Math.sin(v*Math.PI)*h*.18
         c.save();c.globalAlpha=1-v**4
-        tesser(c,x,y,clamp(u*.48,23,52),t*3,true)
+        tesser(c,x,y,clamp(u*.48,23,52),t,true)
         label(c,'+'+f.n,x+22,y,clamp(u*.25,16,30),'#ffdb7e',INK,.17)
         c.restore()
       }
@@ -326,17 +339,19 @@ export class Board{
     const a=g.agent,t=this.now
     const run=a.move&&!a.air&&a.move.start<=g.time
     let h=u*mix(.78,.352,z)
-    let k=run?t*11:0
+    const climbing=!!(a.move?.ladder&&a.move.start<=g.time)
+    let k=climbing?(a.py-a.move.fy)*Math.PI*6:run?t*11:0
+    if(climbing)x+=Math.sin(k)*h*.034
     const impact=this.fx.findLast(f=>f.type==='trap'&&f.kind==='paddle')
     const push=impact?Math.sin(Math.PI*clamp((t-impact.start)/.51,0,1)):0
     const side=impact?.approach?.dx||0
     x+=push*side*u*.14
     y+=push*(impact?.approach?.dy||0)*u*.058
-    oval(c,x,y,h*.387,h*.06,'#1d203b35',null)
+    if(!climbing)oval(c,x,y,h*.387,h*.06,'#1d203b35',null)
     y-=a.hop*this.camera.roomH+Math.abs(Math.sin(k))*h*.033
     if(a.bag)stamp(c,3,x-h*.43*a.dir,y-h*.29,h*.5)
     let tilt=.048*Math.sin(k)+push*side*.31+(a.stumble>g.time?.19*Math.sin(t*12):0)
-    agent(c,a.id,x,y,h,a.dir,k,tilt,t%3.6<.105)
+    agent(c,a.id,x,y,h,a.dir,k,tilt,t%3.6<.105,climbing)
     if(a.bell){
       line(c,x,y-this.camera.roomH*.91,x,y-h,INK,u*.014)
       c.save();c.globalAlpha=.82;stamp(c,6,x,y-h*.48,h*(z>.5?1.6:1.12),.052*Math.sin(t*18));c.restore()

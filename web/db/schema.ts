@@ -10,3 +10,8 @@ export const races=sqliteTable('races',{
   version:integer('version').notNull(),
   updated:integer('updated').notNull()
 })
+export const feedback=sqliteTable('feedback',{
+  id:text('id').primaryKey(),
+  message:text('message').notNull(),
+  created:integer('created').notNull()
+})

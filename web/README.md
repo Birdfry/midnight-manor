@@ -6,6 +6,15 @@ Your saved castle is the home screen. Tap the castle to edit it or choose **Shop
 
 首页展示你保存的城堡。点击城堡直接编辑，或进入「商店」用 Tesser 购买房间、守卫和陷阱。可以在保存之前「测试布局」。「单人潜入」会生成另一座随机庄园。只有双人对战会结算 Tesser。
 
+## Edit your castle · 编辑城堡
+
+- Drag an item from inventory to a room or move it directly between rooms. Swapping traps leaves guards in place. Drop an expansion on an empty upper tile to move the room and everything in it. The ladder reconnects automatically.<br>
+  从库存拖入道具，或在房间之间拖动。交换陷阱时守卫留在原处。把扩建房拖到上方空格即可连同房内物品一起搬迁，梯子自动重接。
+- Drag to **Remove** to return an item, or choose **Remove** and tap a tile. **Undo** reverses an edit. The blue **i** explains each item. A green check means all copies are in use. Every profile starts with one of each trap. Existing profiles receive missing types.<br>
+  拖到地图上方的「移除」即可收回，也可以选「移除」后点房间。点「撤销」可还原上一步。蓝色 **i** 显示道具说明，绿色对勾表示已全部放置。每种陷阱初始各一件，旧存档会补齐缺少的种类。
+- Use **Settings** on the home screen to edit your name, remap the four movement keys, interact key and solo map key, or send feedback. Your opponent sees your name in the lobby. Arrow keys always work. Tesser rotates through six shapes. Agents climb ladders one rung at a time.<br>
+  主界面「设置」可修改昵称、四个方向键、互动键和单人地图键，也可提交反馈。对手能在等候室看到昵称。方向键始终可用。Tesser 在六种形状间旋转变换，角色爬梯时会交替伸手和抬脚。
+
 ## Play together · 双人对战
 
 1. Open **PvP Race** and create a room. A friend can join using the six digits. Both players ready up for a five-second countdown.<br>
@@ -17,7 +26,7 @@ Your saved castle is the home screen. Tap the castle to edit it or choose **Shop
 4. Tap a chest to open it. Take the real treasure out through a green door to win. If caught carrying it, send the next agent to the glowing room to recover it. A timeout or two eliminated crews results in a draw. Quitting an active match forfeits its rewards.<br>
    点宝箱才会打开，先带真宝箱从绿门逃出的人获胜。携宝被抓后，换角色回小地图上发光的房间取回宝箱。超时或双方全部出局算平局。比赛开始后主动退出，本局收益为零。
 
-| Action · 操作 | Touch or mouse · 触摸或鼠标 | Keyboard · 键盘 |
+| Action · 操作 | Touch or mouse · 触摸或鼠标 | Default keys · 默认键位 |
 | --- | --- | --- |
 | Agent · 选角色 | Tap a portrait · 点头像 | 1–3 |
 | Entrance · 选入口 | Yellow door · 黄门 | 4–9, left then right from the top · 从上到下，每层先左后右 |
@@ -83,9 +92,9 @@ npm test
 npm run build
 ```
 
-The build emits `dist/server/index.js`. It serves the game and its API together. Bind a D1 database as `DB` and apply the [SQL migration](drizzle/0000_robust_princess_powerful.sql) before first deployment. Static hosting alone cannot run multiplayer or save profiles.
+The build emits `dist/server/index.js`. It serves the game and its API together. Bind a D1 database as `DB` and apply pending [SQL migrations](drizzle/) in numeric order. Keep the optional server-only testing value in a runtime secret named `TESSER_TEST_CODE`. Regular messages go to the private feedback table. Static hosting alone cannot run multiplayer or save profiles.
 
-构建产物 `dist/server/index.js` 同时提供网页和 API。首次部署时将 D1 数据库绑定为 `DB` 并执行 [SQL 迁移](drizzle/0000_robust_princess_powerful.sql)。纯静态托管无法处理联机和存档。
+构建产物 `dist/server/index.js` 同时提供网页和 API。首次部署时将 D1 数据库绑定为 `DB` 并按编号顺序执行尚未应用的 [SQL 迁移](drizzle/)。可选测试口令仅配置在服务端环境密钥 `TESSER_TEST_CODE` 中。普通反馈独立保存在私有反馈表。纯静态托管无法处理联机和存档。
 
 | Source · 源码 | Responsibility · 用途 |
 | --- | --- |

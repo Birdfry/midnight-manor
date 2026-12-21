@@ -39,7 +39,7 @@ export function newPlayer(random=Math.random){
     Object.assign(map[take()],{kind,n:+isTrap(kind)})
   map[take()].guard=true
   Object.assign(map[[15,19,20,24,25,29][Math.floor(random()*6)]],{kind:'peel',n:1})
-  return {map,stock:inventory(map),coins:200,levels:Object.fromEntries(ORDER.map(k=>[k,1])),active:null,played:0,wins:0}
+  return initializeProfile({map,stock:inventory(map),coins:200,levels:Object.fromEntries(ORDER.map(k=>[k,1])),active:null,played:0,wins:0})
 }
 export function cost(p,k,upgrade=false){
   if(k==='room')return priceRoom(p.stock.room)
@@ -151,4 +151,53 @@ export function place(map,index,tool,stock){
 export function raidView(g){
   if(g.state!=='pick')return 'room'
   return g.chosen===null&&g.life.includes(false)?'recruit':'plan'
+}
+
+// Free starter stock also applies to castles saved before the catalogue expanded.
+// 老存档只补齐缺失的陷阱，保留已购库存、等级与布局。
+export const defaultKeys=['KeyA','KeyW','KeyS','KeyD','Space','KeyM']
+export const keyOptions=[...Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ',s=>'Key'+s),'Space','Enter','ShiftLeft','ShiftRight','Comma','Period']
+export function validKeys(keys){
+  return Array.isArray(keys)&&keys.length===defaultKeys.length&&new Set(keys).size===keys.length&&keys.every(k=>keyOptions.includes(k))
+}
+export function bindKey(keys,index,code){
+  if(!keyOptions.includes(code)||index<0||index>=keys.length)return
+  const other=keys.indexOf(code)
+  if(other!==-1)keys[other]=keys[index]
+  keys[index]=code
+}
+export function initializeProfile(p){
+  for(const k of ORDER)p.stock[k]=Math.max(1,p.stock[k]||0)
+  p.name??=''
+  if(!validKeys(p.keys))p.keys=[...defaultKeys]
+  return p
+}
+
+// Upper rooms move as a whole into empty sky. Within built rooms move only
+// the selected occupant, keeping any co-located guard in place.
+// 拖到空中时整间搬迁，拖到已有房间时只移动选中的道具。
+export function relocate(map,from,to,part){
+  if(!Number.isInteger(from)||!Number.isInteger(to)||from<0||from>=30||to<0||to>=30||!map[from])return 'buildFirst'
+  if(from===to)return ''
+  const a=map[from],b=map[to]
+  if(!b){
+    if(from>=15)return 'buildFirst'
+    if(isChest(a.kind)&&[0,4].includes(to%5))return 'inner'
+    map[to]=a;map[from]=null
+    return ''
+  }
+  if(part==='room'){
+    if(from>=15||to>=15)return 'skyOnly'
+    if(isChest(a.kind)&&[0,4].includes(to%5)||isChest(b.kind)&&[0,4].includes(from%5))return 'inner'
+    map[to]=a;map[from]=b;return ''
+  }
+  if(part==='guard'){
+    if(!a.guard||b.guard||isChest(b.kind))return 'occupied'
+    a.guard=false;b.guard=true;return ''
+  }
+  if(!isChest(a.kind)&&!isTrap(a.kind))return 'occupied'
+  if(isChest(a.kind)&&(b.guard||[0,4].includes(to%5))||isChest(b.kind)&&(a.guard||[0,4].includes(from%5)))return 'inner'
+  const old={kind:a.kind,n:a.n}
+  a.kind=b.kind;a.n=b.n;Object.assign(b,old)
+  return ''
 }

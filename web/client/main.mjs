@@ -1,9 +1,10 @@
+import {animateCoins} from './coin.mjs'
 import {assets} from './art.mjs'
 import {sky,artScene,canvas2d,tesser} from './architecture.mjs'
 import {Board,buildGame} from './view.mjs'
 import {languages,descriptions,guide,icon} from './guide.mjs'
 import {Heist} from './engine.mjs'
-import {newPlayer,inventory,validate,place,cost,clean,clamp,iconId,isTrap,ORDER,POWER,PRICE,directions,directionNames,raidView} from './rules.mjs'
+import {newPlayer,inventory,validate,place,cost,clean,clamp,iconId,isTrap,ORDER,POWER,PRICE,directions,directionNames,raidView,relocate,defaultKeys,keyOptions,bindKey} from './rules.mjs'
 const $=s=>document.getElementById(s)
 const get=(k,d)=>{try{return localStorage.getItem('manor.'+k)??d}catch{return d}}
 const put=(k,v)=>{try{localStorage.setItem('manor.'+k,v)}catch{}}
@@ -36,6 +37,8 @@ function sfx(s){
   else if(s==='treasure'||s==='won'){(s==='won'?[392,523,659,784,1046,1318,1568]:[659,784,988,1318]).forEach((n,i)=>note(n,.55,.069,.095*i,'triangle',n))}
 }
 const icons={
+ settings:'<path d="m9.5 2 5 0 .6 2.3 2 .9 2.3-1.1 2.5 4.2-1.8 1.7v3.8l1.8 1.8-2.5 4.2-2.4-1-1.9.9-.6 2.3h-5l-.6-2.3-2-.9-2.3 1-2.5-4.2 1.8-1.8v-3.8L2.1 8.3l2.5-4.2L7 5.2l1.9-.9Z"/><circle cx="12" cy="12" r="3.6"/>',
+ message:'<path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-8l-6 4v-5a3 3 0 0 1-1-2V7a3 3 0 0 1 3-3Z"/><path d="M8 9h8m-8 4h5"/>',
  language:'<circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.35" ry="9.5"/><path d="M3 12h18"/>',
  sound:'<path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M16 9a4.4 4.4 0 0 1 0 6M19 5.8a8.7 8.7 0 0 1 0 12.4"/>',
  mute:'<path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="m17 10 5 5m0-5-5 5"/>',
@@ -57,10 +60,11 @@ Object.assign(icons,{
  tools:'<path d="m3 21 3-7L17 3l4 4-11 11-7 3Zm11-15 4 4M6 14l4 4"/>'
 })
 const tr=(en,zh)=>L?zh:en
+const escaped=str=>String(str).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const title=k=>k==='fake'?t('decoyItem'):t(k)
 const btn=(action,txt,cls='',attrs='')=>'<button class="'+cls+'" data-do="'+action+'" '+attrs+'>'+txt+'</button>'
 const circle=(action,name,label)=>btn(action,svg(name),'circle','aria-label="'+label+'" title="'+label+'"')
-const token='<i class="token"></i>', hero=i=>'<i class="hero" style="background-image:var(--hero'+i+')"></i>'
+const token='<canvas class="token" aria-hidden="true" width="120" height="120"></canvas>', hero=i=>'<i class="hero" style="background-image:var(--hero'+i+')"></i>'
 const faces=['fox','tiger','bunny']
 const piece=k=>['room','erase'].includes(k)?svg(k):icon(iconId(k))
 const money=n=>Number(n).toLocaleString('en-US')
@@ -85,7 +89,7 @@ function header(){
   const playing=view==='race'||view==='solo',back=view!=='home'&&view!=='result'
   const cash='<div class="wallet" title="Tesser">'+token+'<b>'+money(p.coins)+'</b><span>Tesser</span></div>'
   const home=back?circle('back',view==='race'||view==='wait'?'close':'home',view==='race'||view==='wait'?t('leave'):t('home')):''
-  const right=btn('lang',svg('language')+(L?'中':'EN'),'lang','aria-label="English / 中文"')+circle('sound',muted?'mute':'sound',t(muted?'soundOn':'soundOff'))+circle('help','help',t('help'))
+  const right=btn('lang',svg('language')+(L?'中':'EN'),'lang','aria-label="English / 中文"')+circle('sound',muted?'mute':'sound',t(muted?'soundOn':'soundOff'))+circle('help','help',t('help'))+(view==='home'?circle('settings','settings',t('settings')):'')
   let heading={shop:t('shop'),edit:t('manor'),lobby:t('lobby'),solo:t(practice?'test':'solo')}[view]
   write($('bar'),'<div class="inline">'+home+(playing?'':cash)+'</div>'+(view==='race'?'<span class="timer" id="timer"></span>':heading?'<h2>'+heading+'</h2>':'')+'<div class="inline">'+right+(view==='solo'?circle('pause','pause',t('pause')):'')+'</div>')
   document.documentElement.lang=L?'zh-CN':'en'
@@ -93,7 +97,7 @@ function header(){
 function castleStats(){
   const count=inventory(p.map)
   const traps=ORDER.reduce((n,k)=>n+count[k],0)
-  write($('homeStats'),'<b>'+tr('My castle','我的城堡')+'</b>'+[
+  write($('homeStats'),'<b>'+(p.name?escaped(p.name)+tr('’s castle','的城堡'):tr('My castle','我的城堡'))+'</b>'+[
     ['room',count.room,30,t('room')],['guard',count.guard,4,t('guard')],['cans',traps,16,t('traps')]
   ].map(([key,n,cap,name])=>'<span title="'+name+'" aria-label="'+name+' '+n+' / '+cap+'">'+piece(key)+n+'<small>/'+cap+'</small></span>').join(''))
 }
@@ -154,7 +158,66 @@ function back(){
 function pause(){
   openDialog('pause','<h2>'+t('paused')+'</h2>'+btn('close',t('resume'),'purple wide')+btn(practice?'test':'solo',tr('Restart','重新开始'),'wide')+btn('finishSolo',practice?t('manor'):t('home'),'wide'))
 }
-function help(){openDialog('help','<h2>'+t('help')+'</h2>'+guide(L,t)+btn('close',t('ready'),'wide yellow'))}
+function help(){openDialog('help','<h2>'+t('help')+'</h2>'+'<div class="instructions">'+guide(L,t,p.keys.map(keyLabel))+'</div>'+btn('close',t('ready'),'wide yellow'))}
+
+let preferences
+const keyLabel=k=>k.startsWith('Key')?k.slice(3):({Space:tr('Space','空格'),Enter:tr('Enter','回车'),ShiftLeft:tr('L Shift','左 Shift'),ShiftRight:tr('R Shift','右 Shift'),Period:'.',Comma:','}[k]||k)
+function keyGrid(){
+  const keys=preferences.keys
+  $('keys').innerHTML=[...directionNames.map(t),tr('Interact','互动'),tr('Solo map','单人地图')].map((name,i)=>
+    '<label><span>'+name+'</span><select data-key="'+i+'" aria-label="'+name+'">'+keyOptions.map(k=>'<option value="'+k+'" '+(keys[i]===k?'selected':'')+'>'+keyLabel(k)+'</option>').join('')+'</select></label>').join('')
+}
+function settings(keep=false){
+  if(!loaded)return toast(t('server'))
+  if(!keep)preferences={name:p.name||'',keys:[...p.keys]}
+  openDialog('settings','<h2>'+t('settings')+'</h2><div class="prefs"><label for="playerName">'+tr('Player name','玩家昵称')+'</label>'+
+    '<input id="playerName" autocomplete="off" maxlength="32" placeholder="'+tr('Agent','特工')+'"><small>'+tr('Up to 16 characters. Your rival sees this name.','最多 16 个字符。对手可以看到昵称。')+'</small>'+
+    '<div class="row"><b>'+tr('Controls','按键设置')+'</b>'+btn('defaults',t('defaults'),'linkBtn')+'</div>'+
+    '<div id="keys"></div><small>'+tr('Arrow keys also work. Interact opens a chest or frees you from a bell.','方向键始终可用。互动键用于开箱、敲钟脱困。')+'</small></div>'+
+    '<div class="formError" role="alert"></div><div class="twins">'+btn('feedback',svg('message')+t('feedback'))+btn('saveSettings',svg('check')+tr('Save','保存'),'purple')+'</div>')
+  $('playerName').value=preferences.name
+  $('playerName').oninput=e=>preferences.name=e.target.value
+  $('keys').onchange=e=>{
+    const index=Number(e.target.dataset.key)
+    bindKey(preferences.keys,index,e.target.value);keyGrid()
+    $('keys').children[index].querySelector('select').focus()
+  }
+  keyGrid()
+}
+function feedback(){
+  openDialog('feedback','<h2>'+t('feedback')+'</h2><div class="prefs"><label for="noteText">'+tr('What would you like to tell us?','你有什么建议？')+'</label>'+
+    '<textarea id="noteText" maxlength="600" rows="5" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="'+tr('Write a message…','输入反馈…')+'"></textarea>'+
+    '<small>'+tr('Up to 600 characters. Please leave out personal details.','最多 600 个字符，请勿填写个人信息。')+'</small></div>'+
+    '<div class="formError" role="alert"></div><div class="twins">'+btn('backSettings',tr('Back','返回'))+btn('sendNote',tr('Submit','提交'),'purple')+'</div>')
+}
+function submitPrefs(op,arg){
+  const el=dialog.querySelector('.formError')
+  if(dialog.dataset.sending==='yes')return
+  if(op==='feedback'&&!arg.trim()){el.textContent=t('badFeedback');return}
+  el.textContent=t('saving')
+  dialog.dataset.sending='yes'
+  const old=modal
+  const done=transmit(op,arg)
+  Promise.resolve(done).finally(()=>{
+    dialog.dataset.sending=''
+    if(old===modal&&el.textContent===t('saving'))el.textContent=t('server')
+  })
+}
+function itemInfo(k){
+  const lv=p.levels[k]||1,n=p.stock[k],free=n-inventory(draft)[k]
+  const info={
+    room:tr('Add a room to any open tile above the first three floors. Gaps get ladders. Drag a room to a new open tile to move everything inside it.','在前三层上方的任意空格扩建。悬空处自动接梯子。把扩建房拖到空格，房内物品一起移动。'),
+    guard:tr('A sleeping guard cannot catch you. Sound wakes it in 1 second. It searches the source, then returns. A guard can share a room with a trap.','睡着的守卫不会抓人。听到声音后用 1 秒醒来，前往声源搜索，再原路返回。可与一个陷阱同房。'),
+    real:tr('Hide the treasure alone in a middle column with two routes. When opened, up to two doors lock. Escape through green. Recover dropped treasure in the glowing room.','真箱独占中间三列里的房间，至少保留两条通路。开箱后最多锁两扇门，从绿门逃出。宝箱丢失时回发光房间找回。'),
+    fake:tr('Opening a decoy catches one agent and uses up that decoy. When the real chest opens, all unused decoys together release at most one gray guard for a single capture.','先开假箱会被伏击一次，随后假箱失效。真箱开启时，剩余假箱合计最多放出一只只能抓人一次的灰狗。')
+  }
+  const value=POWER[k]?.[lv-1]
+  const scope=['tv','boards'].includes(k)
+  const detail=isTrap(k)?'<div class="itemFacts"><span>Lv.'+lv+'</span><span>'+(scope?tr('Sound range','传声范围'):tr('Energy','能量'))+' '+(scope?value+tr(' rooms',' 间'):'−'+value+(k==='bugs'?' / 0.5s':''))+'</span></div>':''
+  let text=info[k]||descriptions[k][L]
+  if(isTrap(k)&&k!=='bell')text+=' '+tr('The first hit stuns for 2.5 s. Repeat hits in the same chain do not extend the stun.','首次触发眩晕 2.5 秒。同一串内再次触发不会延长控制。')
+  openDialog('detail','<div class="purchaseArt">'+piece(k)+'</div><h2>'+title(k)+'</h2>'+detail+'<p>'+text+'</p><div class="itemStock">'+tr('Available','可用')+' '+free+'　·　'+t('stock')+' '+n+'</div>'+btn('close',tr('Got it','知道了'),'purple wide'))
+}
 
 function storePage(){
   const keys=shopTab?Object.keys(PRICE):['room','guard','fake']
@@ -183,30 +246,46 @@ function askBuy(k,up,slot=''){
   openDialog('purchase','<div class="purchaseArt">'+piece(k)+'</div><h2>'+title(k)+(up?' · Lv.'+(p.levels[k]+1):'')+'</h2><p>'+stats(k,(p.levels[k]||1)+Number(up))+'</p>'+btn('pay:'+k+':'+Number(up)+':'+slot,t(up?'upgrade':'buy')+' '+token+price,'yellow wide'))
 }
 function editor(){
-  page.innerHTML='<section class="workspace"><div class="blueprint"><div class="counts" id="counts"></div><div class="canvasWrap" id="editWrap"><canvas id="build"></canvas></div></div><div class="toolbox panel"><div class="row"><h3>'+t('inventory')+'</h3>'+circle('undo','undo',t('undo'))+circle('toShop','shop',t('shop'))+'</div><div id="tools"></div><p id="instruction"></p><div class="twins">'+btn('test',t('practice'))+btn('save',svg('check')+tr('Save','保存'),'purple')+'</div></div></section>'
+  page.innerHTML='<section class="workspace"><div class="blueprint"><div class="editActions"><div class="counts" id="counts"></div>'+btn('tool:erase',svg('erase')+t('erase'),'removeTool','id="removeTool"')+'</div><div class="canvasWrap" id="editWrap"><canvas id="build"></canvas></div></div><div class="toolbox panel"><div class="row"><h3>'+t('inventory')+'</h3>'+circle('undo','undo',t('undo'))+circle('toShop','shop',t('shop'))+'</div><div id="tools"></div><p id="instruction"></p><div class="twins">'+btn('test',t('practice'))+btn('save',svg('check')+tr('Save','保存'),'purple')+'</div></div></section>'
   board=new Board($('build'),A)
   refreshEditor()
 }
 function refreshEditor(){
   const count=inventory(draft),howMany=ORDER.reduce((s,k)=>s+count[k],0)
   $('counts').innerHTML=[['room',count.room,30],['guard',count.guard,4],['cans',howMany,16],['real',count.real+count.fake,3]].map(([k,n,cap])=>'<span>'+piece(k)+n+'/'+cap+'</span>').join('')
-  $('tools').innerHTML=['room','erase','real','fake','guard',...ORDER].map(k=>{
-    const remain=k==='erase'?'':p.stock[k]-count[k]
-    return btn('tool:'+k,piece(k)+'<span>'+title(k)+'</span>'+(remain!==''?'<b>'+remain+'</b>':''),activeTool===k?'selected':'','title="'+title(k)+'"')
+  $('removeTool').classList.toggle('removing',activeTool==='erase')
+  $('removeTool').setAttribute('aria-pressed',String(activeTool==='erase'))
+  const pos=document.querySelector('.toolbox').scrollTop
+  $('tools').innerHTML=['room','real','fake','guard',...ORDER].map(k=>{
+    const remain=p.stock[k]-count[k]
+    const badge=remain===0&&count[k]&&k!=='room'?'<b class="placed" aria-label="'+tr('All placed','已放置')+'">✓</b>':'<b>'+remain+'</b>'
+    return '<div class="slot '+(k==='room'?'roomSlot':'')+'">'+
+      btn('tool:'+k,piece(k)+'<span>'+title(k)+'</span>'+badge,'equip'+(activeTool===k?' selected':''),'title="'+title(k)+'" aria-pressed="'+(activeTool===k)+'"')+
+      btn('info:'+k,'i','infoBtn','aria-label="'+title(k)+' · '+tr('Info','说明')+'"')+'</div>'
   }).join('')
+  document.querySelector('.toolbox').scrollTop=pos
   const free=p.stock.room-count.room
   const text={
     room:free?tr('Tap a free tile to build. A gap creates a ladder.','点空格建房。悬空处自动接梯子。'):tr('Tap a free tile to buy a room for ','点空格买房，价格 ')+(cost(p,'room')??'—')+' Tesser',
     erase:tr('Remove a guard, one trap, chest or empty extra room. It returns to inventory.','依次收回守卫、单个陷阱、宝箱或空置的扩建房。'),
     guard:tr('Tap a room to add or remove its guard.','点击房间放置或收回守卫。'),
-    real:tr('Tap an empty interior room to move the treasure.','点击中间三列空房移动真宝箱。'),
+    real:tr('Tap to place treasure. Drag items between rooms or move extra rooms to open tiles.','点击放置真箱。拖动道具换房，拖到上方空格可搬迁扩建房。'),
     fake:tr('Tap an empty interior room to place a decoy.','点击中间三列空房放置假宝箱。')
   }
-  $('instruction').textContent=(text[activeTool]||tr('One trap per room. Can share with a guard.','每间可放一个陷阱，允许与守卫同房。'))
+  $('instruction').textContent=(text[activeTool]||tr('Drag to move or swap traps. A guard can share the room.','拖动可移动或交换陷阱，可以与守卫同房。'))
   document.querySelector('[data-do="undo"]').disabled=!history.length
   board.preview=buildGame(draft)
   board.draw(board.preview,now,{edit:true})
   targets(board)
+  for(const el of $('editWrap').querySelectorAll('.hit')){
+    const i=+el.dataset.do.split(':')[1],r=draft[i]
+    el.classList.toggle('movable',!!r&&(i<15||r.guard||r.kind!=='clear'))
+    el.classList.toggle('extra',i<15&&!!r)
+    const desc=r?[r.kind==='clear'?'':title(r.kind),r.guard?t('guard'):'',i<15?tr('Movable room','可移动房间'):''].filter(Boolean).join(' · '):''
+    el.title=desc
+    if(desc)el.setAttribute('aria-description',desc)
+    else el.removeAttribute('aria-description')
+  }
 }
 function targets(v){
   const layer=v.el.parentNode
@@ -232,11 +311,109 @@ function tile(i){
     return askBuy('room',false,i)
   }
   if(error)return toast(t(error))
-  if(JSON.stringify(prev)===JSON.stringify(draft))return
-  history.push(prev)
-  dirty=true
-  refreshEditor()
+  commitEdit(prev)
 }
+let carry=null,ignoreDropClick=false
+function dragCandidate(e){
+  if(view!=='edit'||modal||!e.isPrimary||e.button!==0)return
+  const el=e.target.closest('[data-do^="tile:"],[data-do^="tool:"]')
+  if(!el||el.disabled)return
+  const [type,id]=el.dataset.do.split(':')
+  if(id==='erase')return
+  const source=type==='tile'?+id:null,r=draft[source]
+  let part=id
+  if(type==='tile'){
+    if(!r)return
+    const rect=el.getBoundingClientRect()
+    const x=(e.clientX-rect.left)/rect.width,y=(e.clientY-rect.top)/rect.height
+    if(source<15&&(r.kind==='clear'&&!r.guard||x<.31&&y<.32))part='room'
+    else if(r.guard&&(r.kind==='clear'||x<.46&&y>.48))part='guard'
+    else if(r.kind!=='clear')part=r.kind
+    else return
+  }
+  carry={source,part,el,id:e.pointerId,x:e.clientX,y:e.clientY}
+  if(el.hasPointerCapture?.(e.pointerId)===false)el.setPointerCapture(e.pointerId)
+}
+function dropAt(move,index){
+  const {source,part}=move
+  if(source!==null)return relocate(draft,source,index,part)
+  // If the only copy is already in the castle, drag its icon to reposition it.
+  if(part!=='room'&&p.stock[part]===1&&inventory(draft)[part]===1){
+    const i=draft.findIndex(r=>part==='guard'?r?.guard:r?.kind===part)
+    if(i>=0&&draft[index])return relocate(draft,i,index,part)
+  }
+  if(part==='guard'&&draft[index]?.guard)return 'occupied'
+  return place(draft,index,part,p.stock)
+}
+function dropTarget(x,y){
+  return document.elementFromPoint(x,y)?.closest('[data-do^="tile:"],#removeTool')
+}
+function carryMove(e){
+  const m=carry
+  if(!m||m.id!==e.pointerId)return
+  if(!m.ghost){
+    if(Math.hypot(e.clientX-m.x,e.clientY-m.y)<7)return
+    const ghost=document.createElement('div')
+    ghost.className='dragGhost'
+    ghost.setAttribute('aria-hidden','true')
+    ghost.innerHTML=piece(m.part)
+    document.body.append(ghost);m.ghost=ghost
+    m.el.classList.add('lifted')
+    $('editWrap').classList.add('dragging')
+  }
+  m.ghost.style.transform='translate3d('+e.clientX+'px,'+e.clientY+'px,0) translate(-50%,-76%)'
+  const target=dropTarget(e.clientX,e.clientY)
+  if(target!==m.over){
+    m.over?.classList.remove('dropHere')
+    m.over=target;target?.classList.add('dropHere')
+    const i=target?+target.dataset.do.split(':')[1]:-1
+    const part=m.source!==null&&m.source<15&&i>=0&&!draft[i]?'room':m.part
+    if(m.shown!==part){m.ghost.innerHTML=piece(part);m.shown=part}
+  }
+}
+function finishCarry(e,cancel=false){
+  const m=carry
+  if(!m||e&&m.id!==e.pointerId)return
+  carry=null
+  if(m.el.hasPointerCapture?.(m.id))m.el.releasePointerCapture(m.id)
+  if(!m.ghost)return
+  m.ghost.remove();m.el.classList.remove('lifted')
+  $('editWrap')?.classList.remove('dragging');m.over?.classList.remove('dropHere')
+  ignoreDropClick=true
+  if(cancel||view!=='edit'||modal)return
+  const target=dropTarget(e.clientX,e.clientY)
+  if(!target)return
+  const prev=clean(draft)
+  if(target.id==='removeTool'){
+    if(m.source===null)return
+    const room=draft[m.source]
+    if(m.part==='room'&&m.source<15)draft[m.source]=null
+    else if(m.part==='guard')room.guard=false
+    else {room.kind='clear';room.n=0}
+    commitEdit(prev)
+    return
+  }
+  const index=+target.dataset.do.split(':')[1]
+  const error=dropAt(m,index)
+  if(error==='buyRoom')return p.stock.room>=30?toast(t('limit')):askBuy('room',false,index)
+  if(error)return toast(t(error))
+  commitEdit(prev)
+}
+document.addEventListener('pointerdown',e=>{
+  ignoreDropClick=false
+  dragCandidate(e)
+})
+document.addEventListener('pointermove',carryMove)
+document.addEventListener('pointerup',e=>finishCarry(e))
+document.addEventListener('pointercancel',e=>finishCarry(e,true))
+document.addEventListener('lostpointercapture',e=>finishCarry(e,true))
+window.addEventListener('blur',()=>finishCarry(null,true))
+function commitEdit(prev){
+  if(JSON.stringify(prev)===JSON.stringify(draft))return
+  history.push(prev);dirty=true
+  refreshEditor();sfx('select')
+}
+
 function startSolo(test){
   if(test){let error=validate(draft,p.stock);if(error)return toast(t(error))}
   practice=test
@@ -253,7 +430,7 @@ function join(){
 function waiting(){
   if(!race)return
   const label=race.joined?race.otherReady?t('readyUp'):t('waiting2'):t('waiting')
-  page.innerHTML='<div class="center"><div class="panel lobby"><h3>'+t('code')+'</h3><div class="codeRow"><strong>'+race.code+'</strong>'+circle('copy','copy',t('copy'))+'</div><div class="seats">'+[0,1].map(i=>'<div class="'+(i===1&&!race.joined?'vacant':'')+'">'+hero(i?1:0)+'<b>'+t(i?'opponent':'me')+'</b><small>'+(!i?race.ready?t('readyUp'):t('waiting2'):label)+'</small></div>').join('')+'</div>'+
+  page.innerHTML='<div class="center"><div class="panel lobby"><h3>'+t('code')+'</h3><div class="codeRow"><strong>'+race.code+'</strong>'+circle('copy','copy',t('copy'))+'</div><div class="seats">'+[0,1].map(i=>'<div class="'+(i===1&&!race.joined?'vacant':'')+'">'+hero(i?1:0)+'<b>'+(escaped(i?race.rivalName||'':p.name)||t(i?'opponent':'me'))+'</b><small>'+(!i?race.ready?t('readyUp'):t('waiting2'):label)+'</small></div>').join('')+'</div>'+
     btn('ready',svg('check')+t(race.ready?'unready':'readyUp'),race.ready?'wide':'purple wide')+'<p>'+tr('The 5-second countdown starts when both players are ready.','双方都准备后，开始 5 秒倒计时。')+'</p></div></div>'
 }
 function playPage(){
@@ -343,11 +520,14 @@ function resultPage(){
 function receive(response,op,rtt,arg){
   if(response.error){
     if(['stale','inRace','profile'].includes(response.error))connected=false
-    toast(t(response.error));return
+    if(dialog.open&&dialog.querySelector('.formError'))dialog.querySelector('.formError').textContent=t(response.error)
+    else toast(t(response.error))
+    return
   }
   connected=true
   retry=0
   const oldRace=race
+  const balance=p.coins
   p=response.profile;loaded=true
   race=response.race
   if(view==='home')castleStats()
@@ -378,6 +558,16 @@ function receive(response,op,rtt,arg){
       }
       if(view!=='race'){zoom=false;choiceInFlight=null;go('race')}
     }
+  }else if(op==='settings'||op==='feedback'){
+    const gain=p.coins-balance
+    if(op==='feedback'&&response.notice==='grant'){
+      sfx('treasure')
+      openDialog('credit','<div class="creditToken">'+token+'</div><h2>'+t('grant')+'</h2><p>+'+money(gain)+' Tesser</p>'+btn('backSettings',tr('Done','完成'),'yellow wide'))
+    }else{
+      const keep=op==='feedback'&&modal==='feedback'
+      if(keep){settings(true);dialog.querySelector('.formError').textContent=t(response.notice)}
+      else {close();toast(t(response.notice))}
+    }
   }else if(op==='buy'){
     close();toast(t(arg.upgrade?'upgraded':'bought'))
     if(view==='edit'){
@@ -397,7 +587,7 @@ function receive(response,op,rtt,arg){
 }
 function transmit(op,arg){
   const packet={key,op,arg,cmd:['profile','sync'].includes(op)?undefined:makeId(),code:['leave','ready','sync','action'].includes(op)?race?.code:undefined}
-  if(['create','join','buy','save','ready','leave'].includes(op)&&$('app').classList.contains('working'))return
+  if(['settings','feedback','create','join','buy','save','ready','leave'].includes(op)&&$('app').classList.contains('working'))return
   const lock=!['sync','action','profile'].includes(op)
   if(lock)$('app').classList.add('working')
   pending++
@@ -495,7 +685,7 @@ function tick(ms){
   if(view==='result'){
     const ctx=canvas2d($('reward'))
     const t=clamp((now-resultTime)/2.2,0,1)
-    if(ctx)tesser(ctx.c,ctx.w/2,ctx.h/2,ctx.h*(.75+.24*Math.sin(Math.PI*t)),now+7*t,true)
+    if(ctx)tesser(ctx.c,ctx.w/2,ctx.h/2,ctx.h*(.75+.24*Math.sin(Math.PI*t)),now+.72*t,true)
     $('earned').textContent=money(Math.round(roomWinner.total*clamp((t-.26)/.7,0,1)))
   }
   if(view==='solo'||view==='race'){
@@ -508,6 +698,7 @@ function tick(ms){
     }
     drawGame()
   }
+  animateCoins(now)
   requestAnimationFrame(tick)
 }
 function click(action){
@@ -517,6 +708,13 @@ function click(action){
     case 'sound':muted=!muted;put('sound',muted?0:1);header();break
     case 'close':close();break
     case 'help':help();break
+    case 'settings':settings();break
+    case 'backSettings':settings(true);break
+    case 'defaults':preferences.keys=[...defaultKeys];keyGrid();break
+    case 'feedback':feedback();break
+    case 'saveSettings':submitPrefs('settings',preferences);break
+    case 'sendNote':submitPrefs('feedback',$('noteText').value);break
+    case 'info':itemInfo(n);break
     case 'home':case 'lobby':case 'edit':case 'shop':go(k);break
     case 'back':back();break
     case 'solo':case 'test':startSolo(k==='test');break
@@ -547,6 +745,8 @@ function click(action){
   }
 }
 document.addEventListener('click',e=>{
+  if(ignoreDropClick&&e.detail){e.preventDefault();return}
+  if(dialog.dataset.sending==='yes')return
   const b=e.target.closest('button[data-do]')
   if(!b||b.disabled)return
   e.preventDefault()
@@ -571,15 +771,17 @@ document.addEventListener('pointerup',e=>{
 })
 document.addEventListener('keydown',e=>{
   if(e.target.tagName==='INPUT'||e.repeat||modal||e.ctrlKey||e.metaKey)return
+  if(e.key==='Escape'&&carry){finishCarry(null,true);return}
   if(e.key==='Escape'){if(view==='solo')pause();else if(view!=='home')back();return}
   const g=current();if(!g)return
   const code=e.code
-  let i=['ArrowLeft','ArrowUp','ArrowDown','ArrowRight','KeyA','KeyW','KeyS','KeyD'].indexOf(code)
+  const arrows=['ArrowLeft','ArrowUp','ArrowDown','ArrowRight']
+  const i=[...arrows,...p.keys.slice(0,4)].indexOf(code)
   if(i>=0){e.preventDefault();command('move',directions[i%4])}
-  if(code==='KeyM'&&view==='solo')zoom=!zoom
+  if(code===p.keys[5]&&view==='solo'){e.preventDefault();zoom=!zoom}
   if(/^Digit[1-3]$/.test(code))command('choose',Number(code.at(-1))-1)
   if(/^Digit[4-9]$/.test(code)&&g.state==='pick')command('enter',Number(code.at(-1))-4)
-  if(code==='Space'){
+  if(code===p.keys[4]){
     e.preventDefault()
     if(g.state==='reveal')command('resume')
     else if(g.chestReady)command('chest')
@@ -587,6 +789,7 @@ document.addEventListener('keydown',e=>{
   }
 })
 function resize(){
+  finishCarry(null,true)
   sky($('sky'))
   if(view==='edit'&&board)refreshEditor()
 }
@@ -597,9 +800,6 @@ document.addEventListener('visibilitychange',()=>{
 })
 async function boot(){
   A=await assets()
-  const cv=document.createElement('canvas');cv.width=cv.height=112
-  tesser(cv.getContext('2d'),56,56,108,0,true)
-  document.documentElement.style.setProperty('--token','url('+cv.toDataURL()+')')
   resize()
   if(query.has('room'))view='lobby'
   render()

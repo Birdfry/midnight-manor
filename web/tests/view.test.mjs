@@ -65,3 +65,36 @@ test('each trap renders in the active room without creating neighboring room con
     assert.ok(b.targets.every(o=>o.kind==='move'&&[2,3].includes(o.id)),kind)
   }
 })
+
+test('both ladder directions animate in the isolated room without leaving a stale door hitbox',()=>{
+  const map=layout();map[0]=blank()
+  const g=new Heist(map),b=new Board(canvas(),art())
+  g.select(0);g.enter(0);g.go(1,0);g.advance(2)
+  for(const dy of [-1,1]){
+    assert.ok(g.go(0,dy))
+    g.advance(.6)
+    const pose=g.agent.py
+    b.draw(g,g.time,{isolated:true});assert.deepEqual(b.targets,[])
+    g.advance(2.5)
+    assert.ok(g.agent.move.ladder)
+    assert.ok((g.agent.py-pose)*dy>0)
+    b.draw(g,g.time,{isolated:true});assert.deepEqual(b.targets,[])
+    g.advance(3)
+    b.draw(g,g.time,{isolated:true})
+    assert.ok(b.targets.some(o=>o.kind==='move'&&o.id===(dy===-1?2:1)))
+  }
+})
+test('the six coin forms and their transitions produce finite projected coordinates',async()=>{
+  const {forms,goldShape}=await import('../client/coin.mjs')
+  assert.equal(new Set(forms).size,6)
+  const points=new Set()
+  for(let i=0;i<forms.length*2;i++){
+    const path=[]
+    const ctx=canvas().getContext()
+    ctx.lineTo=(x,y)=>{assert.ok(Number.isFinite(x)&&Number.isFinite(y));path.push(x.toFixed(1),y.toFixed(1))}
+    goldShape(ctx,50,50,100,i*3.35/2+.5)
+    assert.ok(path.length>50)
+    points.add(path.join(','))
+  }
+  assert.equal(points.size,12)
+})

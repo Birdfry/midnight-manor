@@ -1,4 +1,3 @@
-import {ORDER} from './rules.mjs'
 export const languages={
  pick:['Choose an <strong>agent</strong>, then tap a <strong>yellow door</strong>','选择一名<strong>特工</strong>，再点击<strong>黄色的门</strong>'],
  send:['Tap a <strong>yellow door</strong> to enter','点击<strong>黄色的门</strong>潜入宅邸'],
@@ -55,14 +54,23 @@ export const descriptions={
  birds:['Sound travels diagonally. Landing here is quiet on both sides.','沿对角线发声，落地不会惊动左右邻室。'],
  siren:['Alerts the entire column.','整列都能听见警报。']
 }
-export function guide(L,t){
+export function guide(L,t,keys){
   const b=(en,zh)=>L?zh:en
   return [
     ['Race a friend','和好友竞速','Create a six-digit room or join your friend. Both players ready up for a 5-second countdown. Choose a door on the right. During a raid you see only your room and the discovery map. The rival’s position appears on the left only while replacing a captured agent. Picking a new agent hides it. First out with the treasure wins. At 150 seconds it’s a draw.','创建六位数房间或加入好友。双方准备后倒计时 5 秒。在右边选门，进入后只显示当前房间与探索小地图。只在被捕后的换人界面，左边才显示对手位置。选好角色后立即隐藏。先带真宝箱逃出就赢，150 秒超时平局。'],
-    ['Move & escape','移动与撤离','Pick an agent (1–3) and a yellow door (4–9, left to right from the top). Wait safely in the half-room, then step inward. Use arrows, WASD or swipe. In solo or practice, press M to change the view. Tap a chest or press Space to open. A real chest locks up to two doors. Leave through green. Recover a dropped chest in the glowing room.','选角色（1–3）和黄色门（4–9，自上而下每层先左后右），在入口半房间可自由等待，向里走才进入。用方向键、WASD 或滑动移动，单人或测试时按 M 切换视角。点击或按空格开箱。拿真宝后最多锁两扇门，从绿门离开。被抓后到发光的房间捡回宝箱。'],
+    ['Move & escape','移动与撤离','Pick an agent (1–3) and a yellow door (4–9, left to right from the top). Wait safely in the half-room, then step inward. Use arrows, '+keys.slice(0,4).join(' / ')+' or swipe. In solo or practice, press '+keys[5]+' to change the view. Tap a chest or press '+keys[4]+' to open. A real chest locks up to two doors. Leave through green. Recover a dropped chest in the glowing room.','选角色（1–3）和黄色门（4–9，自上而下每层先左后右），在入口半房间可自由等待，向里走才进入。用方向键、'+keys.slice(0,4).join(' / ')+' 或滑动移动，单人或测试时按 '+keys[5]+' 切换视角。点击或按 '+keys[4]+' 开箱。拿真宝后最多锁两扇门，从绿门离开。被抓后到发光的房间捡回宝箱。'],
     ['Sound & energy','声音与能量','Walk silently, even past a sleeping guard. Jumps and ladders make noise. Guards wake in 1 second and retrace their path. Local traps give you time to recover before a sleeping guard starts moving. One agent per catch. Lose 1 energy every 0.2 s inside. The race clock never pauses.','走路无声，经过睡狗也安全。跳跃落地和爬梯会发声。守卫苏醒要 1 秒，会原路返回。同房陷阱惊醒的守卫会等你解除控制才行动。每被抓一次损失一个角色。进入后每 0.2 秒消耗 1 能量，比赛时间不会暂停。'],
-    ['Decoys','假宝箱','Opening a decoy costs one agent, once. If unopened decoys remain when you claim the treasure, only one temporary gray dog appears. It disappears after one capture.','假箱会伏击一名角色，只触发一次。开真箱时若还有未开的假箱，至多生成一只灰狗，抓人一次即消失。'],
+    ['Inventory','库存','Open Edit castle and tap the blue i on any item for its effects. A check mark means all copies are placed. Drag from inventory or between rooms.','在编辑城堡的库存里点蓝色 i 查看道具效果。对勾代表已全部放置。可以从库存拖入，也能在房间之间拖动。'],
     ['Build upward','向上扩建','Place rooms up to 6 floors. Gaps get ladders. Each chest needs two routes. Keep a safe first room on each side. Use up to 4 guards, 16 traps and 2 decoys. A guard can share a room with one trap. Consecutive hits of the same type scale to 100 / 80 / 60 / 40 / 20%. Control applies once, never refreshes. Two safe rooms or a new type reset the chain.','最多 6 层，悬空处自动接梯子。宝箱需有两条通路，每侧保留一个安全入口。最多 4 守卫、16 陷阱、2 假箱。同房可放一只守卫和一个陷阱。连续触发同类陷阱时，伤害依次为 100%、80%、60%、40%、20%。控制只生效一次，不刷新。连续经过两间未触发陷阱的房或触发异类后重置。'],
     ['Tesser','Tesser 收益','PvP only. Every room visit earns 3–7 up to 120. Earn 50 per guard capture, 30 for winning or 10 for a loss or draw, plus 90 for a flawless win. Escape to multiply the total. With 1 / 2 / 3 survivors the free random bonus is ×1–4 / ×2–6 / ×4–8. Progress is linked to this browser.','仅限 PvP。每次进房获得 3–7，上限 120。守卫每次抓捕 +50，胜利 +30，失败或平局 +10，全员存活胜利再加 90。携宝逃出后按幸存 1 / 2 / 3 人，整局免费随机乘以 1–4 / 2–6 / 4–8 倍。进度绑定当前浏览器。']
-  ].map(([a,z,d,e])=>'<h3>'+b(a,z)+'</h3><p>'+b(d,e)+'</p>').join('')+ORDER.map((k,i)=>'<p class="rule">'+icon(4+i)+'<span><b>'+t(k)+'</b> '+descriptions[k][L]+'</span></p>').join('')
+  ].map(([a,z,d,e])=>'<h3>'+b(a,z)+'</h3><p>'+b(d,e)+'</p>').join('')
 }
+
+Object.assign(languages,{
+ settings:['Settings','设置'],feedback:['Feedback','反馈'],defaults:['Reset keys','恢复默认按键'],
+ settingsSaved:['Settings saved','设置已保存'],badSettings:['Choose six different keys.','请选择六个不同的按键。'],
+ badName:['Use up to 16 characters without angle brackets or control characters.','昵称限 16 个字符，不能含尖括号或控制字符。'],
+ badFeedback:['Enter a message of up to 600 characters.','请填写 1–600 个字符。'],slowNote:['Please allow 10 seconds between messages.','两次反馈请间隔 10 秒。'],
+ thanks:['Thanks! Your feedback was saved.','谢谢，反馈已收到。'],grant:['Test balance credited','测试币已到账'],claimed:['Already claimed on this profile.','这个存档已经领取过了。'],
+ skyOnly:['Move extra rooms to the upper three floors.','扩建房可在上面三层移动。']
+})
